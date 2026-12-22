@@ -51,6 +51,6 @@ export const ERA_SPECIALS: Record<EraId, Special[]> = {
 };
 export const CLIME_SPECIALS: Record<ClimeId, Special[]> = {
   snow: [],
-  beach: [['coconut', 8, 5.5]],
-  mountain: [['rock', 7, 4.5]],
+  beach: [['coconut', 8, 4.2]],
+  mountain: [['rock', 7, 2.6]],
 };

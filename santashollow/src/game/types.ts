@@ -31,8 +31,12 @@ export interface AudioSink {
   music(song: string | null, era?: string): void;
   /** Tempo multiplier for the current song (bosses speed up as they weaken). */
   tempo(k: number): void;
+  /** Mixer levels, each 0..1. */
+  volume(sfx: number, music: number): void;
+  /** Freeze or resume the music clock (pause screen). */
+  pause(on: boolean): void;
 }
-export const NULL_AUDIO: AudioSink = { sfx() {}, music() {}, tempo() {} };
+export const NULL_AUDIO: AudioSink = { sfx() {}, music() {}, tempo() {}, volume() {}, pause() {} };
 
 export interface Store { get(key: string): string | null; set(key: string, value: string): void }
 export function memoryStore(): Store {
@@ -54,14 +58,17 @@ export interface Layout {
   touch: boolean;
   /** Where the spare space went. */
   deck: 'none' | 'bottom' | 'sides';
+  /** Insets (logical px) that notches, rounded corners and home indicators claim. */
+  safe: Insets;
 }
+export interface Insets { t: number; r: number; b: number; l: number }
 
 /**
  * Fit a playfield into a framebuffer. Playfield aspect is clamped to 9:16 .. 16:10 (16:9 without touch);
  * leftover height becomes a bottom deck (portrait) and leftover width becomes two side gutters (landscape).
  * `safe` insets (logical px) keep the playfield clear of notches and home indicators.
  */
-export function fitLayout(sw: number, sh: number, touch: boolean, safe = { t: 0, r: 0, b: 0, l: 0 }): Layout {
+export function fitLayout(sw: number, sh: number, touch: boolean, safe: Insets = { t: 0, r: 0, b: 0, l: 0 }): Layout {
   const aw = sw - safe.l - safe.r, ah = sh - safe.t - safe.b;
   const minA = 9 / 16, maxA = touch ? 1.6 : 16 / 9;
   let pw = aw, ph = ah, px = safe.l, py = safe.t;
@@ -69,5 +76,5 @@ export function fitLayout(sw: number, sh: number, touch: boolean, safe = { t: 0,
   const a = aw / ah;
   if (a < minA) { ph = Math.round(aw / minA); deck = 'bottom'; }
   else if (a > maxA) { pw = Math.round(ah * maxA); px = safe.l + ((aw - pw) >> 1); deck = 'sides'; }
-  return { sw, sh, px, py, pw, ph, touch, deck };
+  return { sw, sh, px, py, pw, ph, touch, deck, safe };
 }

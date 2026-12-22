@@ -1,6 +1,6 @@
 // THE ETERNAL FRUITCAKE. Dense, patient, and it loses a slice each time you make real progress.
 import type { Surface } from '../../core/surface.ts';
-import { STEP } from '../config.ts';
+import { STEP, type BossId } from '../config.ts';
 import { Boss, type HitCircle } from '../boss.ts';
 import type { World } from '../world.ts';
 
@@ -13,7 +13,7 @@ export class Fruitcake extends Boss {
   private fireT = 0;
   private cycle = 0;
 
-  constructor(w: World) { super(w, 'fruitcake'); }
+  constructor(w: World, id: BossId = 'fruitcake') { super(w, id); }
 
   private half(): number { return 31 - this.stage * 7; }
 

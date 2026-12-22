@@ -30,8 +30,14 @@ export abstract class Boss {
     this.hp = this.maxHp;
   }
 
-  /** Resting height; a function of the playfield so bosses survive a rotation. */
-  homeY(w: World): number { return Math.max(46, w.H * 0.2); }
+  /**
+   * Resting height; a function of the playfield so bosses survive a rotation. Where shots melt before the
+   * top of the screen (the beach), the boss hangs just inside their reach.
+   */
+  homeY(w: World): number {
+    const base = Math.max(46, w.H * 0.2);
+    return w.clime.range < 1 ? Math.max(base, w.player.y * (1 - w.clime.range) + 22) : base;
+  }
 
   /** Health fraction 1..0. */
   get frac(): number { return Math.max(0, this.hp / this.maxHp); }
@@ -54,6 +60,9 @@ export abstract class Boss {
     this.flash = 0.07;
     w.sfx('bosshit');
   }
+
+  /** A shot bounced off a circle with k = 0 at (x, y). Override to answer back (reflect, taunt, flinch). */
+  onDeflect(_w: World, _c: HitCircle, _x: number, _y: number): void {}
 
   /** Default death: sink and shake while the world sets off the fireworks. */
   whileDead(w: World): void {

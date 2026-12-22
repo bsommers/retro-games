@@ -15,9 +15,11 @@ const G: Record<string, string> = {
   '/': '01010204081010', '(': '02040808080402', ')': '08040202020408', '%': '18190204081303', '*': '0004150E150400',
   '<': '02040810080402', '>': '08040201020408', '=': '00001F001F0000', '#': '0A0A1F0A1F0A0A', '&': '0C12140815120D',
   _: '0000000000001F', ';': '000C0C000C0408',
-  // Custom glyphs: ^ heart, ~ star, { left arrow, } right arrow, | bell, ` ornament, @ snowflake
+  // Custom glyphs: ^ heart, ~ star, { left arrow, } right arrow, [ up arrow, ] down arrow, | bell, ` ornament,
+  // @ snowflake, $ pause bars
   '^': '000A1F1F0E0400', '~': '04041F0E0E0A11', '{': '02060E1E0E0602', '}': '080C0E0F0E0C08',
-  '|': '040E0E0E1F0400', '`': '040E111111110E', '@': '15040E1F0E0415',
+  '[': '040E1F04040400', ']': '0004041F0E0400',
+  '|': '040E0E0E1F0400', '`': '040E111111110E', '@': '15040E1F0E0415', $: '001B1B1B1B1B00',
 };
 
 const ROWS = new Map<string, Uint8Array>();
@@ -60,6 +62,20 @@ export function text(dst: Surface, s: string, x: number, y: number, c: Color, o:
   if (o.outline !== undefined) for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) raw(dst, s, x + ox * k, y + oy * k, o.outline, k);
   if (o.shadow !== undefined) raw(dst, s, x + k, y + k, o.shadow, k);
   raw(dst, s, x, y, c, k);
+}
+
+/** Like `text`, but each of the seven glyph rows gets its own colour (logos with snow on top). */
+export function textRows(dst: Surface, s: string, x: number, y: number, rows: readonly Color[], scale = 1, align = 0): void {
+  x = Math.round(x - textW(s, scale) * align); y = Math.round(y);
+  for (let i = 0; i < s.length; i++) {
+    const g = ROWS.get(s.charAt(i)) ?? ROWS.get(s.charAt(i).toUpperCase()) ?? ROWS.get('?')!;
+    const gx = x + i * GLYPH_W * scale;
+    for (let r = 0; r < 7; r++) {
+      const bits = g[r]!;
+      if (!bits) continue;
+      for (let b = 0; b < 5; b++) if (bits & (16 >> b)) dst.rect(gx + b * scale, y + r * scale, scale, scale, rows[r]!);
+    }
+  }
 }
 
 /** Greedy word wrap to a pixel width; returns lines. */

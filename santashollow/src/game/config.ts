@@ -56,13 +56,13 @@ export const ERA: Record<EraId, EraDef> = {
   },
   modern: {
     id: 'modern', name: 'MODERN', year: '20XX', blurb: 'LED SPRAYER. MANY SMALL REGRETS.',
-    weapon: { name: 'LED SPRAYER', cooldown: [0.085, 0.075, 0.065], maxShots: [14, 18, 22], count: [1, 2, 3], speed: 390, damage: 0.45,
+    weapon: { name: 'LED SPRAYER', cooldown: [0.085, 0.075, 0.065], maxShots: [14, 18, 22], count: [1, 2, 2], speed: 390, damage: 0.3,
       spread: [0.05, 0.09, 0.13], pierce: false, splash: [0, 0, 0], shot: 'shot_led' },
     boss: 'inflatable', filter: 'glitch',
   },
   ancient: {
     id: 'ancient', name: 'ANCIENT', year: 'SOLSTICE', blurb: 'ICICLE JAVELIN. GOES THROUGH THINGS.',
-    weapon: { name: 'ICICLE JAVELIN', cooldown: [0.4, 0.34, 0.3], maxShots: [3, 4, 6], count: [1, 1, 2], speed: 300, damage: 1,
+    weapon: { name: 'ICICLE JAVELIN', cooldown: [0.4, 0.34, 0.3], maxShots: [3, 4, 6], count: [1, 1, 2], speed: 300, damage: 1.5,
       spread: [0, 0, 0], pierce: true, splash: [0, 0, 0], shot: 'shot_ice' },
     boss: 'yulecat', filter: 'torch',
   },
@@ -81,16 +81,16 @@ export interface ClimeDef {
   range: number;
   /** Fire-rate multiplier on weapon cooldowns. */
   cooldownMul: number;
-  /** Every shot repeats once after this many seconds at half damage (0 = off). */
+  /** Every shot repeats once after this many seconds, much weaker (0 = off). */
   echo: number;
   /** Ground relief in px (0 = flat). */
   relief: number;
 }
 
 export const CLIME: Record<ClimeId, ClimeDef> = {
-  snow: { id: 'snow', name: 'SNOW', blurb: 'ICY FOOTING. GUSTS BEND YOUR SHOTS.', boss: 'snowglobe', accel: 520, wind: 150, range: 1, cooldownMul: 1, echo: 0, relief: 0 },
-  beach: { id: 'beach', name: 'BEACH', blurb: 'SNOWBALLS MELT. SHOOT FAST, SHOOT CLOSE.', boss: 'sandyclaws', accel: Infinity, wind: 0, range: 0.6, cooldownMul: 0.72, echo: 0, relief: 0 },
-  mountain: { id: 'mountain', name: 'MOUNTAIN', blurb: 'SLOPES, ROCKFALL, AND AN ECHO.', boss: 'yeti', accel: Infinity, wind: 0, range: 1, cooldownMul: 1, echo: 0.38, relief: 22 },
+  snow: { id: 'snow', name: 'SNOW', blurb: 'ICY FOOTING. GUSTS BEND YOUR SHOTS.', boss: 'snowglobe', accel: 1600, wind: 45, range: 1, cooldownMul: 1, echo: 0, relief: 0 },
+  beach: { id: 'beach', name: 'BEACH', blurb: 'SNOWBALLS MELT ON THE WAY UP. SHOOT FAST, SHOOT CLOSE.', boss: 'sandyclaws', accel: Infinity, wind: 0, range: 0.6, cooldownMul: 0.9, echo: 0, relief: 0 },
+  mountain: { id: 'mountain', name: 'MOUNTAIN', blurb: 'SLOPES, ROCKFALL, AND AN ECHO.', boss: 'yeti', accel: Infinity, wind: 0, range: 1, cooldownMul: 1.15, echo: 0.38, relief: 22 },
 };
 
 export interface ChapterDef {

@@ -28,7 +28,7 @@ const PICK_SPR: Record<PickupType, string> = { orn: 'orn', power: 'pw_power', sh
 export const ORN_KEYS = ['l', '3', 'h', 'p', 's', 'v'];
 
 export interface Shot { x: number; y: number; vx: number; vy: number; dmg: number; pierce: boolean; splash: number; spr: string; frame: number;
-  trav: number; range: number; echo: boolean; seen: number[] | null; counts: boolean; dead: boolean }
+  trav: number; range: number; far: number; echo: boolean; seen: number[] | null; counts: boolean; dead: boolean }
 export interface Bullet { x: number; y: number; vx: number; vy: number; ax: number; ay: number; spr: string; r: number; t: number; dead: boolean }
 export interface Pickup { x: number; y: number; vx: number; vy: number; type: PickupType; frame: number; t: number; rest: number; dead: boolean }
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; c: Color; size: number; grav: number }
@@ -86,6 +86,8 @@ export class World {
   private flakes: Float32Array;
   private readonly slot = { x: 0, y: 0 };
   private readonly weather: 'snow' | 'light' | 'ember' | 'ash' | 'none';
+  /** The phase the last sleigh was lost in, so a continue can pick the fight back up. */
+  private deadFrom: Phase = 'trim';
 
   constructor(o: WorldOpts) {
     this.W = o.W; this.H = o.H;
@@ -245,7 +247,7 @@ export class World {
     if (p.dead > 0) {
       p.dead -= STEP;
       if (p.dead <= 0) {
-        if (r.lives <= 0) { this.setPhase('dead'); return; }
+        if (r.lives <= 0) { this.deadFrom = this.phase; this.setPhase('dead'); this.audio.music(null); return; }
         p.inv = 2.6; p.vx = 0;
         this.clearBullets(false);
       }
@@ -255,11 +257,12 @@ export class World {
     const maxV = 152 * this.sx;
     const want = clamp(inp.x, -1, 1) * maxV;
     if (Number.isFinite(this.clime.accel)) {
-      // ice: intent becomes acceleration, and a drag leaves you sliding
-      if (inp.dx !== 0) p.vx = approach(p.vx, clamp(inp.dx / STEP, -maxV * 1.6, maxV * 1.6) * 0.5, this.clime.accel * 4 * STEP);
+      // ice: intent becomes acceleration. A dragging finger carries the sleigh exactly, and when the finger
+      // stops the sleigh keeps a little of that speed
+      if (inp.dx !== 0) p.vx = clamp(inp.dx / STEP, -maxV, maxV) * 0.3;
       else p.vx = approach(p.vx, want, this.clime.accel * this.sx * STEP);
     } else p.vx = want;
-    p.x = clamp(p.x + p.vx * STEP + inp.dx, 10, this.W - 10);
+    p.x = clamp(p.x + (inp.dx !== 0 ? inp.dx : p.vx * STEP), 10, this.W - 10);
     if ((p.x <= 10 && p.vx < 0) || (p.x >= this.W - 10 && p.vx > 0)) p.vx = 0;
     p.y = this.groundAt(p.x) - 9;
 
@@ -280,7 +283,7 @@ export class World {
         for (let i = 0; i < r.helpers; i++) {
           const hx = p.x + (i === 0 ? -17 : 17);
           this.shots.push({ x: hx, y: p.y - 8, vx: 0, vy: -330 * this.sy, dmg: 0.5, pierce: false, splash: 0, spr: 'shot_ball', frame: 0, trav: 0,
-            range: this.rangeFor(), echo: false, seen: null, counts: false, dead: false });
+            range: this.rangeFor(), far: Math.max(1, p.y - 8), echo: false, seen: null, counts: false, dead: false });
         }
       }
     }
@@ -296,8 +299,8 @@ export class World {
       const a = sp > 0 ? (n === 1 ? 0 : ((i - (n - 1) / 2) / ((n - 1) / 2)) * sp) + this.rng.range(-sp * 0.5, sp * 0.5) : 0;
       this.shots.push({
         x: x + off, y, vx: Math.sin(a) * wdef.speed * this.sy, vy: -Math.cos(a) * wdef.speed * this.sy,
-        dmg: wdef.damage * (echo ? 0.5 : 1), pierce: wdef.pierce, splash: wdef.splash[power]!, spr: wdef.shot,
-        frame: wdef.shot === 'shot_led' ? (this.run.fired + i) % 3 : 0, trav: 0, range: this.rangeFor(), echo,
+        dmg: wdef.damage * (echo ? 0.25 : 1), pierce: wdef.pierce, splash: wdef.splash[power]!, spr: wdef.shot,
+        frame: wdef.shot === 'shot_led' ? (this.run.fired + i) % 3 : 0, trav: 0, range: this.rangeFor(), far: Math.max(1, y), echo,
         seen: wdef.pierce ? [] : null, counts: !echo, dead: false,
       });
     }
@@ -401,7 +404,7 @@ export class World {
   hitEnemy(e: Enemy, dmg: number): void {
     e.hp -= dmg; e.flash = 0.08;
     e.def.onHit?.(e, this);
-    if (e.hp <= 0) this.kill(e); else this.sfx('hit');
+    if (e.hp <= 0.001) this.kill(e); else this.sfx('hit');
   }
 
   kill(e: Enemy): void {
@@ -443,7 +446,9 @@ export class World {
     for (const s of this.shots) {
       if (this.wind) s.vx += this.wind * STEP;
       s.x += s.vx * STEP; s.y += s.vy * STEP; s.trav += Math.abs(s.vy) * STEP;
-      if (s.trav > s.range) { s.dead = true; this.burst(s.x, s.y, 3, ['4', '5'], 20, 200); continue; }
+      // past its range a shot is melting: it flies on, but shrinks to a third of its bite by the top of the sky
+      const melt = s.trav > s.range ? 1 - 0.65 * clamp((s.trav - s.range) / Math.max(1, s.far - s.range), 0, 1) : 1;
+      if (melt < 1 && (((this.t * 60) | 0) + ((s.x * 7) | 0)) % 9 === 0) this.parts.push({ x: s.x, y: s.y + 3, vx: 0, vy: 30, life: 0.3, max: 0.3, c: this.c('5'), size: 1, grav: 260 });
       if (s.y < -8 || s.x < -8 || s.x > this.W + 8) { s.dead = true; continue; }
       for (const e of this.enemies) {
         if (e.dead || e.inv) continue;
@@ -451,17 +456,20 @@ export class World {
         if (dx * dx + dy * dy > rr * rr) continue;
         if (s.seen) { if (s.seen.includes(e.id)) continue; s.seen.push(e.id); }
         this.run.hits++;
-        this.hitEnemy(e, s.dmg);
+        this.hitEnemy(e, s.dmg * melt);
         if (!s.pierce) { s.dead = true; break; }
       }
       if (!s.dead && circles && !(s.seen && s.seen.includes(-1))) {
         for (const c of circles) {
           const dx = c.x - s.x, dy = c.y - s.y, rr = c.r + 2;
           if (dx * dx + dy * dy > rr * rr) continue;
-          if (c.k <= 0 || boss!.entering) { this.burst(s.x, s.y, 3, ['7', '8'], 50); this.sfx('clink'); s.dead = true; }
+          if (c.k <= 0 || boss!.entering) {
+            this.burst(s.x, s.y, 3, ['7', '8'], 50); this.sfx('clink'); s.dead = true;
+            if (!boss!.entering) boss!.onDeflect(this, c, s.x, s.y);
+          }
           else {
             this.run.hits++;
-            boss!.damage(this, s.dmg * c.k, c);
+            boss!.damage(this, s.dmg * c.k * melt, c);
             this.burst(s.x, s.y, 3, ['q', '6'], 50);
             if (s.seen) s.seen.push(-1); else s.dead = true;
           }
@@ -599,6 +607,17 @@ export class World {
 
   private setPhase(p: Phase): void { this.phase = p; this.phaseT = 0; }
 
+  /** Continue after the last sleigh: the caller refills `run.lives`; the fight resumes where it stopped. */
+  revive(): void {
+    if (this.phase !== 'dead') return;
+    const p = this.player;
+    this.phase = this.deadFrom; this.phaseT = 0;
+    p.dead = 0; p.inv = 3; p.vx = 0;
+    this.clearBullets(false);
+    if (this.phase === 'warn') this.sfx('warn');
+    else this.audio.music(this.boss && !this.boss.dead ? this.boss.meta.song : this.chapter.song, this.era.id);
+  }
+
   private stepPhase(): void {
     switch (this.phase) {
       case 'intro':
@@ -655,7 +674,7 @@ export class World {
     this.backdrop.animate(dst, t);
     this.drawWeather(dst, 0);
     if (this.clime.range < 1) {
-      // where the sun wins: shots do not get past this line
+      // where the sun starts to win: past this line shots melt, and hit softer the further they go
       const y = p.y - this.rangeFor();
       for (let x = ((t * 14) | 0) % 8; x < this.W; x += 8) dst.shade(x, y + Math.sin(x * 0.2 + t * 3) * 1.5, 3, 1, this.c('q'), 0.5);
     }
@@ -677,8 +696,9 @@ export class World {
     this.boss?.draw(dst, this);
     for (const s of this.shots) {
       const g = spr(this.bank, s.spr, s.frame);
-      const fade = s.range < Infinity && s.trav > s.range * 0.72;
-      if (s.echo || (fade && ((t * 30) | 0) % 2)) dst.blitA(g, s.x - (g.w >> 1), s.y - (g.h >> 1), 0.5);
+      const melting = s.trav > s.range;
+      if (melting) dst.blitA(g, s.x - (g.w >> 1), s.y - (g.h >> 1), 0.85 - 0.5 * clamp((s.trav - s.range) / Math.max(1, s.far - s.range), 0, 1));
+      else if (s.echo) dst.blitA(g, s.x - (g.w >> 1), s.y - (g.h >> 1), 0.5);
       else dst.blit(g, s.x - (g.w >> 1), s.y - (g.h >> 1));
     }
     if (p.dead <= 0 && this.phase !== 'dead' && !(p.inv > 0 && ((t * 16) | 0) % 2)) {
