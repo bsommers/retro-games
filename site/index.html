@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050811">
+<meta name="description" content="Small original games in the spirit of old arcade and home-computer titles. They run in the browser on phones, tablets and desktops.">
+<title>retro-games</title>
+<!--SOCIAL-->
+<style>
+:root { --bg: #050811; --line: #00e5ff; --soft: #38bdf8; --ink: #e6f6ff; --dim: #8fa9bd; }
+* { box-sizing: border-box; }
+html { background: var(--bg); color: var(--ink); font: 16px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh;
+  padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background:
+    linear-gradient(rgba(5, 8, 17, 0) 0%, var(--bg) 85%),
+    linear-gradient(rgba(0, 229, 255, 0.09) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(0, 229, 255, 0.09) 1px, transparent 1px) 0 0 / 32px 32px,
+    var(--bg);
+  background-attachment: fixed; }
+main { max-width: 960px; margin: 0 auto; }
+h1 { margin: 0; font-size: clamp(28px, 7vw, 52px); letter-spacing: 0.08em; text-transform: uppercase; color: #fff;
+  text-shadow: 0 0 12px rgba(0, 229, 255, 0.8), 0 0 36px rgba(56, 189, 248, 0.45); }
+.lead { max-width: 60ch; margin: 12px 0 28px; color: var(--dim); }
+.games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; padding: 0; margin: 0; list-style: none; }
+.game { display: grid; grid-template-columns: 96px 1fr; gap: 16px; align-items: center; height: 100%; min-height: 128px; padding: 16px;
+  color: inherit; text-decoration: none; background: rgba(8, 14, 28, 0.86); border: 1px solid rgba(0, 229, 255, 0.45); border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.08), 0 0 22px rgba(0, 229, 255, 0.12); transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; }
+.game:hover, .game:focus-visible { border-color: var(--line); box-shadow: 0 0 0 1px var(--line), 0 0 34px rgba(0, 229, 255, 0.4); transform: translateY(-2px); outline: none; }
+.game:active { transform: translateY(0); }
+.game img { width: 96px; height: 96px; border-radius: 8px; image-rendering: pixelated; background: #0b1330; }
+.game h2 { margin: 0 0 4px; font-size: 20px; color: #fff; }
+.game p { margin: 0 0 10px; font-size: 14px; color: var(--dim); }
+.play { display: inline-block; padding: 6px 14px; font-weight: 700; letter-spacing: 0.12em; color: var(--bg); background: var(--line); border-radius: 4px; }
+.notes { margin: 28px 0 0; padding: 0; list-style: none; color: var(--dim); font-size: 14px; }
+.notes li { margin: 6px 0; padding-left: 18px; position: relative; }
+.notes li::before { content: ">"; position: absolute; left: 0; color: var(--soft); }
+footer { margin-top: 32px; font-size: 14px; color: var(--dim); }
+footer a { color: var(--soft); }
+@media (max-width: 420px) { .game { grid-template-columns: 72px 1fr; gap: 12px; } .game img { width: 72px; height: 72px; } }
+@media (prefers-reduced-motion: reduce) { .game { transition: none; } .game:hover, .game:focus-visible { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>retro-games</h1>
+  <p class="lead">Small original games in the spirit of old arcade and home-computer titles. Pick one and it starts in this browser.</p>
+  <ul class="games">
+<!--GAMES-->
+  </ul>
+  <ul class="notes">
+    <li>Phones and tablets: play upright or sideways. Touch controls appear by themselves.</li>
+    <li>Desktops: keyboard. Some games also take a gamepad.</li>
+    <li>To keep a game, use the browser menu: Add to Home Screen, or Install. It then starts without a connection.</li>
+  </ul>
+  <footer><!--SOURCE--></footer>
+</main>
+</body>
+</html>
