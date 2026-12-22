@@ -1,0 +1,24 @@
+{
+  "name": "emmaus-trail",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Emmaus Trail: an original trail-survival sim about weary AI pilgrims walking to a sacred datacenter for PI Planning. Zero runtime dependencies, TypeScript, canvas, PWA.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/",
+    "build": "node tools/build.mjs",
+    "dev": "node tools/build.mjs --dev && node ../tools/serve.mjs 4782 dist",
+    "sheet": "node tools/sheet.ts",
+    "autoplay": "node tools/autoplay.ts",
+    "smoke": "node tools/smoke.mjs",
+    "verify": "npm run typecheck && npm test && npm run build && npm run smoke"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}
