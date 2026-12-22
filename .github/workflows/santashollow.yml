@@ -1,0 +1,54 @@
+# Checks for Santa's Hollow only: typecheck, unit tests, build, and a browser smoke test of the build.
+name: santashollow
+
+on:
+  push:
+    branches: [main]
+    paths: ['santashollow/**', 'tools/**', '.github/workflows/santashollow.yml']
+  pull_request:
+    paths: ['santashollow/**', 'tools/**', '.github/workflows/santashollow.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: santashollow-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: santashollow
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: santashollow/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      # the runner image ships Chrome; software GL because it has no GPU
+      - run: npm run smoke
+        env:
+          SMOKE_GPU: swiftshader
+      - uses: actions/upload-artifact@v4
+        with:
+          name: santashollow-dist
+          path: santashollow/dist
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: santashollow-smoke-shots
+          path: out/smoke
+          if-no-files-found: ignore
