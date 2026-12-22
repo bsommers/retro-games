@@ -1,0 +1,25 @@
+{
+  "name": "santas-hollow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Santa's Hollow: an original holiday fixed-shooter. Zero runtime dependencies, TypeScript, canvas, PWA.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/",
+    "build": "node tools/build.mjs",
+    "dev": "node tools/build.mjs --dev && node ../tools/serve.mjs 4781 dist",
+    "frames": "node tools/frames.ts",
+    "sheet": "node tools/sheet.ts",
+    "balance": "node tools/balance.ts",
+    "smoke": "node tools/smoke.mjs",
+    "verify": "npm run typecheck && npm test && npm run build && npm run smoke"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}
