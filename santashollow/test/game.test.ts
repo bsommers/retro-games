@@ -187,3 +187,94 @@ test('a dragging finger carries the sleigh one for one, in every clime', () => {
     assert.ok(after - during < 6, `${clime}: slid only ${(after - during).toFixed(1)} px after the finger stopped`);
   }
 });
+
+// Logical screen sizes and fingertip sizes (in game pixels) that real devices produce: see measure() in src/main.ts.
+const DEVICES = [
+  ['phone upright', 271, 601, 29], ['phone sideways', 601, 271, 29], ['small phone upright', 270, 480, 33], ['small phone sideways', 480, 270, 33],
+  ['tall phone upright', 236, 512, 27], ['tablet upright', 256, 342, 15], ['tablet sideways', 342, 256, 15], ['large tablet sideways', 304, 228, 10],
+] as const;
+const targets = (g: Game): Array<[number, number, number, number]> => g.snapshot().targets as Array<[number, number, number, number]>;
+
+test('everything you tap is big enough for a thumb, on phones and tablets', () => {
+  for (const [name, sw, sh, finger] of DEVICES) {
+    const mk = (): Game => new Game({ layout: fitLayout(sw, sh, true, undefined, finger), store: memoryStore(), seed: 5 });
+    const L = fitLayout(sw, sh, true, undefined, finger);
+    const check = (g: Game, scene: string, least: number): void => {
+      g.draw();
+      assert.equal(g.scene, scene, name);
+      const t = targets(g);
+      assert.ok(t.length > 0, `${name}: ${scene} has something to tap`);
+      for (const [x, y, w, h] of t) {
+        assert.ok(h >= least && w >= least, `${name}: a ${w}x${h} target on ${scene} is smaller than ${least}`);
+        assert.ok(y >= L.py - 1 && y + h <= L.sh + 1 && x >= -1 && x + w <= L.sw + 1, `${name}: a target on ${scene} is off the screen (${x},${y} ${w}x${h})`);
+      }
+    };
+    // menus give a row a whole fingertip when the screen is tall enough, and never less than three quarters of one
+    const menu = sh > sw ? finger : Math.floor(finger * 0.75);
+    let g = mk(); idle(g, 1); check(g, 'title', menu);
+    for (let i = 0; i < 4; i++) press(g, 'down');
+    press(g, 'ok'); check(g, 'options', menu);
+    g = mk(); g.start({ seed: 5 }); idle(g, 8); check(g, 'play', finger);
+    g.suspend(); idle(g, 0.3); check(g, 'pause', finger);
+  }
+});
+
+test('on a tablet with no control deck the pause button is out of the way of the hands holding it', () => {
+  for (const [sw, sh] of [[342, 256], [256, 342]] as const) {
+    const g = new Game({ layout: fitLayout(sw, sh, true, undefined, 15), store: memoryStore(), seed: 5 });
+    assert.equal(g.layout.deck, 'none');
+    g.start({ seed: 5 }); idle(g, 8); g.draw();
+    // tap the middle of each target and see which one it was
+    const seen: Record<string, [number, number]> = {};
+    for (const [x, y, w, h] of targets(g)) {
+      const t = new Game({ layout: fitLayout(sw, sh, true, undefined, 15), store: memoryStore(), seed: 5 });
+      t.start({ seed: 5 }); idle(t, 8); t.draw();
+      const before = t.run.jingles, inp = noInput();
+      inp.tap = true; inp.tapX = x + w / 2; inp.tapY = y + h / 2;
+      t.update(inp); idle(t, 0.1);
+      if (t.scene === 'pause') seen.pause = [x + w / 2, y + h / 2]; else if (t.run.jingles === before - 1) seen.bell = [x + w / 2, y + h / 2];
+    }
+    assert.ok(seen.pause && seen.bell, `${sw}x${sh}: both buttons are there`);
+    assert.ok(seen.pause[1] < sh * 0.4, `${sw}x${sh}: pause is in the top part of the screen, away from resting thumbs`);
+    assert.ok(seen.bell[1] > sh * 0.6 && seen.bell[0] > sw * 0.7, `${sw}x${sh}: the bell is under the right thumb`);
+  }
+});
+
+test('STEER is a touch option: AUTO drags upright and uses a thumb stick sideways, and the choice is kept', () => {
+  const store = memoryStore();
+  const g = new Game({ layout: fitLayout(271, 601, true), store, seed: 5 });
+  assert.equal(g.steer, 'drag', 'upright: drag');
+  g.resize(fitLayout(601, 271, true));
+  assert.equal(g.steer, 'stick', 'sideways: thumb stick');
+  // title -> OPTIONS -> STEER, then one step right: DRAG everywhere
+  idle(g, 1);
+  for (let i = 0; i < 4; i++) press(g, 'down');
+  press(g, 'ok');
+  assert.equal(g.scene, 'options');
+  for (let i = 0; i < 3; i++) press(g, 'down');
+  press(g, 'right');
+  assert.equal(g.steer, 'drag', 'the player chose DRAG, sideways too');
+  const again = new Game({ layout: fitLayout(601, 271, true), store, seed: 5 });
+  assert.equal(again.steer, 'drag', 'and it is remembered');
+  // with a keyboard there is no such row: one row fewer to tap
+  const count = (touch: boolean): number => {
+    const k = new Game({ layout: fitLayout(601, 271, touch), store: memoryStore(), seed: 5 });
+    idle(k, 1);
+    for (let i = 0; i < 4; i++) press(k, 'down');
+    press(k, 'ok'); k.draw();
+    return targets(k).length;
+  };
+  assert.equal(count(true) - count(false), 2, 'the STEER row (two halves) is only on touch screens');
+});
+
+test('the floating thumb stick is drawing only: it never changes the game', () => {
+  const run = (thumb: boolean): string => {
+    const g = new Game({ layout: fitLayout(342, 256, true, undefined, 15), store: memoryStore(), seed: 5 });
+    g.start({ seed: 5 });
+    const inp = noInput();
+    for (let i = 0; i < 600; i++) { inp.x = i > 300 ? 0.8 : 0; g.thumb = thumb && i > 300 ? { x: 100, y: 180 } : null; g.update(inp); if (i % 7 === 0) g.draw(); }
+    const s = g.snapshot();
+    return JSON.stringify([s.worldT, s.score, s.player, s.kills]);
+  };
+  assert.equal(run(true), run(false));
+});

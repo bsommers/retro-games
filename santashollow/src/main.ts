@@ -24,7 +24,7 @@ const synth = new Synth();
 
 // ------------------------------------------------------------------ layout
 /** Logical pixels are whole device pixels times an integer, so the art is never resampled. */
-function measure(): { k: number; dpr: number; cw: number; ch: number; sw: number; sh: number; safe: Insets } {
+function measure(): { k: number; dpr: number; cw: number; ch: number; sw: number; sh: number; safe: Insets; finger: number } {
   const dpr = window.devicePixelRatio || 1;
   const cw = Math.max(1, Math.round(window.innerWidth * dpr)), ch = Math.max(1, Math.round(window.innerHeight * dpr));
   const k = Math.max(1, Math.floor(Math.min(cw, ch) / 224));
@@ -34,11 +34,12 @@ function measure(): { k: number; dpr: number; cw: number; ch: number; sw: number
     const cs = getComputedStyle(probe), px = (v: string): number => Math.ceil(((parseFloat(v) || 0) * dpr) / k);
     safe.t = px(cs.paddingTop); safe.r = px(cs.paddingRight); safe.b = px(cs.paddingBottom); safe.l = px(cs.paddingLeft);
   }
-  return { k, dpr, cw, ch, sw, sh, safe };
+  // a fingertip is about 44 CSS px wide whatever the screen: say how many game pixels that is here
+  return { k, dpr, cw, ch, sw, sh, safe, finger: Math.ceil((44 * dpr) / k) };
 }
 
 let m = measure();
-const game = new Game({ layout: fitLayout(m.sw, m.sh, touch, m.safe), store, audio: synth, seed: num('seed') ?? (Date.now() & 0x7fffffff) });
+const game = new Game({ layout: fitLayout(m.sw, m.sh, touch, m.safe, m.finger), store, audio: synth, seed: num('seed') ?? (Date.now() & 0x7fffffff) });
 let image: ImageData | null = null;
 let imageOf: Uint32Array | null = null;
 
@@ -53,7 +54,7 @@ function place(): void {
 
 function relayout(): void {
   m = measure();
-  game.resize(fitLayout(m.sw, m.sh, touch, m.safe));
+  game.resize(fitLayout(m.sw, m.sh, touch, m.safe, m.finger));
   place();
 }
 place();
@@ -124,7 +125,7 @@ function pollPad(): void {
 }
 
 // ------------------------------------------------------------------ pointer: mouse and fingers
-let steer: { id: number; mode: 'drag' | 'stick'; lastX: number; originX: number } | null = null;
+let steer: { id: number; mode: 'drag' | 'stick'; lastX: number; originX: number; gain: number; reach: number } | null = null;
 let dragDx = 0, stickX = 0;
 let tap: { x: number; y: number } | null = null;
 function logical(e: PointerEvent): [number, number] {
@@ -138,26 +139,33 @@ canvas.addEventListener('pointerdown', (e) => {
   const [x, y] = logical(e);
   tap = { x, y };
   if (game.scene !== 'play' || game.hit(x, y) || steer) return;
-  const L = game.layout, mode = touch && L.sw > L.sh ? 'stick' : 'drag';
-  if (mode === 'stick' && x > L.sw * 0.55) return; // the right hand has the bell
-  steer = { id: e.pointerId, mode, lastX: x, originX: x };
+  // Any finger, anywhere off the buttons, steers: left-handers and tablets on a table are not told where to hold.
+  const L = game.layout, mode = e.pointerType === 'mouse' ? 'drag' : game.steer;
+  // Dragging right across a tablet is a long way for a hand: past phone width a drag carries the sleigh further
+  // than the finger went, so one comfortable sweep (about 420 CSS px) still crosses the field.
+  const gain = e.pointerType === 'mouse' ? 1 : Math.min(2, Math.max(1, (L.pw * m.k) / m.dpr / 420));
+  steer = { id: e.pointerId, mode, lastX: x, originX: x, gain, reach: Math.max(8, L.finger * 0.9) };
+  if (mode === 'stick') game.thumb = { x, y };
   try { canvas.setPointerCapture(e.pointerId); } catch { /* already gone */ }
 });
 canvas.addEventListener('pointermove', (e) => {
   if (!steer || e.pointerId !== steer.id) return;
   const [x] = logical(e);
-  if (steer.mode === 'drag') { dragDx += x - steer.lastX; steer.lastX = x; return; }
-  // a floating stick: the origin follows a thumb that wanders
-  const reach = 22;
+  if (steer.mode === 'drag') { dragDx += (x - steer.lastX) * steer.gain; steer.lastX = x; return; }
+  // a floating stick: the origin follows a thumb that wanders. Full tilt is a bit less than a fingertip of travel.
+  const reach = steer.reach;
   if (x - steer.originX > reach) steer.originX = x - reach; else if (steer.originX - x > reach) steer.originX = x + reach;
   const v = (x - steer.originX) / reach;
   stickX = Math.abs(v) < 0.18 ? 0 : v;
+  if (game.thumb) game.thumb.x = steer.originX;
 });
-const release = (e: PointerEvent): void => { if (steer && e.pointerId === steer.id) { steer = null; stickX = 0; } };
+const release = (e: PointerEvent): void => { if (steer && e.pointerId === steer.id) { steer = null; stickX = 0; game.thumb = null; } };
 canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+// iOS Safari: no pinch zoom, and no zoom when the bell is hammered twice in a row
+for (const type of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 
 // ------------------------------------------------------------------ the clock
 const inp: Input = noInput();

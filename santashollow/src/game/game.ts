@@ -9,7 +9,7 @@ import { bakeSprites, spr, type Bank } from './sprites.ts';
 import { World, newRun, type Run } from './world.ts';
 import { Bot } from './bot.ts';
 import { PostFx } from './filters.ts';
-import { insertScore, loadSaved, rankOf, storeSaved, type Saved } from './settings.ts';
+import { STEERS, insertScore, loadSaved, rankOf, storeSaved, type Saved } from './settings.ts';
 import { NULL_AUDIO, memoryStore, noInput, type AudioSink, type Input, type Layout, type Store } from './types.ts';
 
 export type SceneId = 'title' | 'options' | 'help' | 'scores' | 'card' | 'play' | 'pause' | 'tally' | 'over' | 'entry' | 'ending';
@@ -17,7 +17,7 @@ export interface GameOpts { layout: Layout; store?: Store; audio?: AudioSink; se
 /** Jump straight into a run. `boss` replaces the stage with a single boss fight; `bot` lets the game play itself. */
 export interface StartOpts { era?: EraId; clime?: ClimeId; diff?: number; stage?: number; loop?: number; boss?: BossId; seed?: number; bot?: number }
 
-interface Item { label: string; value?: () => string; left?: () => void; right?: () => void; ok?: () => void; hint?: () => string }
+interface Item { label: string; value?: () => string; left?: () => void; right?: () => void; ok?: () => void; hint?: () => string; when?: () => boolean }
 interface Rect { x: number; y: number; w: number; h: number }
 interface Hot extends Rect { act: () => void }
 interface TallyLine { label: string; value: string; pts: number }
@@ -69,6 +69,8 @@ export class Game {
   private bossOverride: BossId | null = null;
   private readonly pin: Input = noInput();
   private stickX = 0;
+  /** Where the steering thumb rests on the framebuffer, while a thumb stick is held. The shell sets it; only drawing reads it. */
+  thumb: { x: number; y: number } | null = null;
   private tapJingle = false;
   private mark = { fired: 0, hits: 0, caught: 0, smashed: 0, deaths: 0 };
   private lastDeaths = 0;
@@ -102,6 +104,7 @@ export class Game {
     const diff = (d: number) => (): void => { st.diff = (st.diff + d + DIFFICULTY.length) % DIFFICULTY.length; this.save(); this.sfx('tick'); };
     const level = (k: 'sfx' | 'music', d: number) => (): void => { st[k] = clamp(st[k] + d, 0, 3); this.applyVolume(); this.save(); this.sfx(k === 'sfx' ? 'catch' : 'tick'); };
     const flag = (k: 'autofire' | 'filter' | 'shake') => (): void => { st[k] = !st[k]; this.save(); this.sfx('tick'); };
+    const steer = (d: number) => (): void => { st.steer = cyc(STEERS, st.steer, d); this.save(); this.sfx('tick'); };
     const onoff = (v: boolean): string => (v ? 'ON' : 'OFF');
     this.menus = {
       title: [
@@ -117,7 +120,10 @@ export class Game {
       options: [
         { label: 'MUSIC', value: () => LEVELS[st.music]!, left: level('music', -1), right: level('music', 1) },
         { label: 'SOUND', value: () => LEVELS[st.sfx]!, left: level('sfx', -1), right: level('sfx', 1) },
-        { label: 'AUTO FIRE', value: () => onoff(st.autofire), left: flag('autofire'), right: flag('autofire') },
+        { label: 'AUTO FIRE', value: () => onoff(st.autofire), left: flag('autofire'), right: flag('autofire'),
+          hint: () => (st.autofire ? 'THE SLEIGH FIRES BY ITSELF.' : this.layout.touch ? 'IT FIRES WHILE A FINGER IS DOWN.' : 'HOLD SPACE TO FIRE.') },
+        { label: 'STEER', value: () => st.steer.toUpperCase(), left: steer(-1), right: steer(1), when: () => this.layout.touch,
+          hint: () => ({ auto: 'DRAG WHEN UPRIGHT. A THUMB STICK WHEN SIDEWAYS.', drag: 'THE SLEIGH FOLLOWS YOUR FINGER. DRAG ANYWHERE.', stick: 'HOLD ANYWHERE AND SLIDE. THE SLEIGH KEEPS GOING.' })[st.steer] },
         { label: 'ERA FILTER', value: () => onoff(st.filter), left: flag('filter'), right: flag('filter') },
         { label: 'SHAKE', value: () => onoff(st.shake), left: flag('shake'), right: flag('shake') },
         { label: 'BACK', ok: () => { this.sfx('tick'); this.go(this.from); } },
@@ -175,7 +181,8 @@ export class Game {
     } else {
       this.overlayBtns = true;
       this.btnJingle = { x: l.px + l.pw - 36, y: l.py + l.ph - 70, w: 32, h: 32 };
-      this.btnPause = { x: l.px + 4, y: l.py + l.ph - 60, w: 24, h: 20 };
+      // up in a corner: the bottom corners are where hands hold a tablet, and a resting thumb must not pause the game
+      this.btnPause = { x: l.px + l.pw - 28, y: l.py + 24, w: 24, h: 20 };
     }
   }
 
@@ -196,9 +203,10 @@ export class Game {
       stage: this.stageIndex, loop: this.loop, loopsCleared: this.loopsCleared, score: this.run.score, lives: this.run.lives,
       phase: w?.phase ?? null, worldT: w ? Math.round(w.t * 100) / 100 : 0, tree: w ? [w.tree.count, w.tree.quota] : null,
       boss: w?.boss ? { id: w.boss.id, hp: Math.round(w.boss.hp), max: w.boss.maxHp } : null,
-      enemies: w?.enemies.length ?? 0, bullets: w?.bullets.length ?? 0, kills: this.run.kills, fired: this.run.fired,
+      enemies: w?.enemies.length ?? 0, bullets: w?.bullets.length ?? 0, kills: this.run.kills, fired: this.run.fired, jingles: this.run.jingles,
       player: w ? [Math.round(w.player.x), Math.round(w.player.y)] : null,
-      screen: [l.sw, l.sh], field: [l.px, l.py, l.pw, l.ph], deck: l.deck, touch: l.touch,
+      screen: [l.sw, l.sh], field: [l.px, l.py, l.pw, l.ph], deck: l.deck, touch: l.touch, finger: l.finger, steer: this.steer,
+      targets: this.hot.map((h) => [Math.round(h.x), Math.round(h.y), Math.round(h.w), Math.round(h.h)]),
     };
   }
 
@@ -324,11 +332,11 @@ export class Game {
           d.update(this.pin);
           if (d.phase === 'dead' || d.phase === 'clear' || d.t > 45) this.newDemo();
         }
-        this.stepMenu(this.menus.title, inp);
+        this.stepMenu(this.items('title'), inp);
         break;
       }
       case 'options':
-        if (inp.back) this.go(this.from); else this.stepMenu(this.menus.options, inp);
+        if (inp.back) this.go(this.from); else this.stepMenu(this.items('options'), inp);
         break;
       case 'help':
         if (inp.back) this.go('title');
@@ -354,7 +362,7 @@ export class Game {
         break;
       }
       case 'pause':
-        if (inp.back) this.resume(); else this.stepMenu(this.menus.pause, inp);
+        if (inp.back) this.resume(); else this.stepMenu(this.items('pause'), inp);
         break;
       case 'tally': {
         const total = this.tally.length + 3, shown = Math.min(total, Math.floor(this.sceneT / 0.45));
@@ -388,8 +396,31 @@ export class Game {
     }
   }
 
+  /** The rows of a menu that apply on this device. */
+  private items(k: 'title' | 'options' | 'pause'): Item[] { return this.menus[k].filter((it) => !it.when || it.when()); }
+
+  /** How a finger steers right now: AUTO means drag when upright and a thumb stick when sideways. */
+  get steer(): 'drag' | 'stick' {
+    const s = this.saved.settings.steer;
+    return s === 'auto' ? (this.layout.sw > this.layout.sh ? 'stick' : 'drag') : s;
+  }
+
+  /** Menu rows a thumb can hit: as tall as a fingertip where there is room, never shorter than the keyboard layout. */
+  private rowH(base: number, n: number, room: number): number {
+    const f = this.layout.finger;
+    return f > base ? clamp(Math.floor(room / n), base, f) : base;
+  }
+
+  /** A tap target that is never smaller than a fingertip, whatever is drawn inside it. */
+  private zone(r: Rect, act: () => void): void {
+    const L = this.layout, f = L.finger, w = Math.max(r.w, f), h = Math.max(r.h, f);
+    // all of it on the glass: a target hanging off the edge is smaller than it claims
+    this.hot.push({ x: clamp(r.x - (w - r.w) / 2, 0, Math.max(0, L.sw - w)), y: clamp(r.y - (h - r.h) / 2, 0, Math.max(0, L.sh - h)), w, h, act });
+  }
+
   private stepMenu(items: Item[], inp: Input): void {
     const n = items.length;
+    if (this.sel >= n) this.sel = n - 1;
     if (inp.up) { this.sel = (this.sel + n - 1) % n; this.sfx('tick'); }
     if (inp.down) { this.sel = (this.sel + 1) % n; this.sfx('tick'); }
     const it = items[this.sel]!;
@@ -496,12 +527,12 @@ export class Game {
   }
 
   private drawTitle(): void {
-    const L = this.layout, cx = L.px + (L.pw >> 1), tall = L.ph >= 300, items = this.menus.title;
+    const L = this.layout, cx = L.px + (L.pw >> 1), tall = L.ph >= 300, items = this.items('title');
     this.drawWorld(this.demo, 0.5);
     let y = this.logo(cx, L.py + (tall ? Math.round(L.ph * 0.07) : 8), tall);
     this.tx('THE TREE HAS BEEN ROBBED. AGAIN.', cx, y + (tall ? 8 : 5), 'p', 0.5);
-    const rowH = tall ? 17 : 14;
-    y = tall ? Math.max(y + 30, L.py + Math.round(L.ph * 0.36)) : y + 19;
+    y = tall ? Math.max(y + 30, L.py + Math.round(L.ph * (L.finger ? 0.3 : 0.36))) : y + 19;
+    const rowH = this.rowH(tall ? 17 : 14, items.length, L.py + L.ph - y - 46);
     y = this.drawMenu(items, cx, y, rowH, Math.min(L.pw - 24, 176));
     const hint = items[this.sel]!.hint?.() ?? (this.layout.touch ? 'TAP TO OPEN.' : 'ENTER TO OPEN.');
     const hw = Math.min(L.pw - 20, 300), lines = wrap(hint, hw).length;
@@ -512,20 +543,23 @@ export class Game {
   }
 
   private drawOptions(): void {
-    const L = this.layout, cx = L.px + (L.pw >> 1), items = this.menus.options;
+    const L = this.layout, cx = L.px + (L.pw >> 1), items = this.items('options');
     this.drawWorld(this.world ?? this.demo, 0.68);
-    const rowH = L.ph >= 300 ? 17 : 15;
-    let y = L.py + Math.max(10, Math.round((L.ph - items.length * rowH - 30) * 0.4));
+    const rowH = this.rowH(L.ph >= 300 ? 17 : 15, items.length, L.ph - 62);
+    let y = L.py + Math.max(6, Math.round((L.ph - items.length * rowH - 56) * 0.4));
     this.tx('OPTIONS', cx, y, 'q', 0.5, 2);
-    this.drawMenu(items, cx, y + 26, rowH, Math.min(L.pw - 24, 170));
+    y = this.drawMenu(items, cx, y + 24, rowH, Math.min(L.pw - 24, 170));
+    const hint = items[Math.min(this.sel, items.length - 1)]!.hint?.();
+    if (hint) this.para(hint, cx, y + 7, Math.min(L.pw - 20, 300), '5');
   }
 
   private drawPause(): void {
-    const L = this.layout, cx = L.px + (L.pw >> 1), items = this.menus.pause;
+    const L = this.layout, cx = L.px + (L.pw >> 1), items = this.items('pause');
     this.drawWorld(this.world, 0.6);
-    const y = L.py + Math.round(L.ph * 0.3);
+    const rowH = this.rowH(17, items.length, L.ph - 70);
+    const y = L.py + Math.max(8, Math.round((L.ph - items.length * rowH - 28) * 0.4));
     this.tx('PAUSED', cx, y, 'q', 0.5, 2);
-    this.drawMenu(items, cx, y + 28, 17, Math.min(L.pw - 24, 150));
+    this.drawMenu(items, cx, y + 28, rowH, Math.min(L.pw - 24, 150));
   }
 
   private drawHelp(): void {
@@ -557,7 +591,7 @@ export class Game {
       row((iy) => this.sp('pw_life', 0, ix, iy), 'AN EXTRA SLEIGH. ALSO EVERY SO MANY POINTS.');
       row((iy) => this.sp('pw_cookie', 0, ix, iy), 'A COOKIE. POINTS, AND YOU EARNED IT.');
       y += 6;
-      y = this.para(L.touch ? 'DRAG TO STEER. TAP THE BELL TO JINGLE. FIRE IS AUTOMATIC UNLESS YOU SWITCH IT OFF.'
+      y = this.para(L.touch ? (this.steer === 'stick' ? 'HOLD A THUMB DOWN AND SLIDE IT TO STEER.' : 'DRAG ANYWHERE TO STEER.') + ' TAP THE BELL TO JINGLE. FIRE IS AUTOMATIC UNLESS YOU SWITCH IT OFF.'
         : 'ARROWS OR A D TO STEER. SPACE FIRES. X OR SHIFT JINGLES. P PAUSES. GAMEPADS WORK TOO.', cx, y, w, '5');
     }
     if (this.blink) this.tx(L.touch ? 'TAP' : 'ENTER', cx, L.py + L.ph - 12, '6', 0.5);
@@ -653,6 +687,8 @@ export class Game {
           const i = Math.floor((w.t - 2) / 3);
           const hint = ['SHOOT THE THIEVES', 'CATCH WHAT FALLS `', 'TRIM THE TREE'][i];
           if (hint) this.tx(hint, cx, L.py + Math.round(L.ph * 0.62), '5', 0.5);
+          // nobody reads a manual on a phone: say how to steer while the first wave is still far away
+          if (L.touch && w.t < 8) this.tx(this.steer === 'stick' ? 'HOLD AND SLIDE A THUMB TO STEER' : 'DRAG ANYWHERE TO STEER', cx, L.py + Math.round(L.ph * 0.62) + 13, 'p', 0.5);
         }
         break;
       case 'clear':
@@ -705,7 +741,7 @@ export class Game {
     const button = (label: string, x: number, key: string, act: () => void): void => {
       s.rect(x, y, bw, bh, this.c('0')); s.rectO(x, y, bw, bh, this.c(key));
       this.tx(label, x + bw / 2, y + 7, key, 0.5);
-      this.hot.push({ x: x - 4, y: y - 6, w: bw + 8, h: bh + 12, act });
+      this.zone({ x: x - 4, y: y - 6, w: bw + 8, h: bh + 12 }, act);
     };
     button('YES', cx - bw - 8, 'i', () => this.continueRun());
     button('NO', cx + 8, 'm', () => this.finish());
@@ -731,7 +767,7 @@ export class Game {
     y += 62;
     s.rect(cx - 26, y, 52, 20, this.c('0')); s.rectO(cx - 26, y, 52, 20, this.c('i'));
     this.tx('OK', cx, y + 7, 'i', 0.5);
-    this.hot.push({ x: cx - 34, y: y - 4, w: 68, h: 30, act: () => this.commitEntry() });
+    this.zone({ x: cx - 34, y: y - 4, w: 68, h: 30 }, () => this.commitEntry());
   }
 
   private drawEnding(): void {
@@ -777,17 +813,27 @@ export class Game {
     const play = this.scene === 'play' && this.world;
     if (L.touch && play) {
       this.drawButtons(this.world!);
+      const stick = this.steer === 'stick';
       if (L.deck === 'sides' && L.px >= 34) {
-        // the stick: where your left thumb is pushing
         const mx = (L.px - 4) >> 1, my = Math.round(L.sh * 0.62);
-        s.circ(mx, my, 15, dark); s.circO(mx, my, 15, this.c('9'));
-        s.circ(mx + Math.round(clamp(this.stickX, -1, 1) * 8), my, 7, this.c('l'));
-        s.circ(mx + Math.round(clamp(this.stickX, -1, 1) * 8) - 1, my - 2, 3, this.c('m'));
-        this.tx('{ }', mx, my + 21, '9', 0.5);
+        if (stick) {
+          // the stick: which way your thumb is pushing
+          s.circ(mx, my, 15, dark); s.circO(mx, my, 15, this.c('9'));
+          s.circ(mx + Math.round(clamp(this.stickX, -1, 1) * 8), my, 7, this.c('l'));
+          s.circ(mx + Math.round(clamp(this.stickX, -1, 1) * 8) - 1, my - 2, 3, this.c('m'));
+          this.tx('{ }', mx, my + 21, '9', 0.5);
+        } else { this.tx('{ }', mx, my - 6, '8', 0.5); this.tx('DRAG', mx, my + 5, '9', 0.5); }
       } else if (L.deck === 'bottom' && L.sh - L.safe.b - bottom >= 34) {
         const my = bottom + ((L.sh - L.safe.b - bottom) >> 1) - 3;
-        this.tx('{ DRAG }', L.sw >> 1, my - 5, '8', 0.5);
+        this.tx(stick ? '{ SLIDE }' : '{ DRAG }', L.sw >> 1, my - 5, '8', 0.5);
         this.tx(this.saved.settings.autofire ? 'AUTO FIRE' : 'HOLD TO FIRE', L.sw >> 1, my + 6, '9', 0.5);
+      }
+      // a thumb stick floats: it is wherever the thumb came down, and it shows on the glass under it
+      if (stick && this.thumb) {
+        const tx = Math.round(this.thumb.x), ty = Math.round(this.thumb.y), r = clamp(Math.round(L.finger * 0.6), 9, 18);
+        const kx = tx + Math.round(clamp(this.stickX, -1, 1) * r * 0.8);
+        s.circO(tx, ty, r, this.c('9')); s.circO(tx, ty, r + 1, this.c('0'));
+        s.circO(kx, ty, Math.max(3, r >> 1), this.c('q')); s.circO(kx, ty, Math.max(2, (r >> 1) - 1), this.c('l'));
       }
     } else if (bottom < L.sh && L.sh - L.safe.b - bottom >= 24) {
       const my = bottom + ((L.sh - L.safe.b - bottom) >> 1) - 2;
@@ -805,13 +851,13 @@ export class Game {
       else { s.circ(cx, cy + 1, r, this.c('z')); s.circ(cx, cy - 1, r - 2, this.c(has ? 'l' : '9')); s.circ(cx - 2, cy - 4, Math.max(2, r - 9), this.c(has ? 'm' : '8')); }
       text(s, '|', cx, cy - 8, this.c(has ? 'q' : 'a'), { scale: 2, align: 0.5, shadow: this.c('0') });
       this.tx(String(w.run.jingles), cx + r - 2, cy + r - 8, '6', 0.5);
-      this.hot.push({ x: j.x - 8, y: j.y - 8, w: j.w + 16, h: j.h + 16, act: () => { this.tapJingle = true; } });
+      this.zone({ x: j.x - 8, y: j.y - 8, w: j.w + 16, h: j.h + 16 }, () => { this.tapJingle = true; });
     }
     if (p.w) {
       if (!this.overlayBtns) s.rect(p.x, p.y, p.w, p.h, this.c('z'));
       s.rectO(p.x, p.y, p.w, p.h, this.c('9'));
       this.tx('$', p.x + p.w / 2, p.y + ((p.h - 7) >> 1), '7', 0.5);
-      this.hot.push({ x: p.x - 6, y: p.y - 6, w: p.w + 12, h: p.h + 12, act: () => this.pause() });
+      this.zone({ x: p.x - 6, y: p.y - 6, w: p.w + 12, h: p.h + 12 }, () => this.pause());
     }
   }
 }

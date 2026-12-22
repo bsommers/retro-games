@@ -57,3 +57,14 @@ test('the table keeps its size and its order', () => {
   assert.equal(scores[3]!.name, 'MID');
   for (let i = 1; i < scores.length; i++) assert.ok(scores[i - 1]!.score >= scores[i]!.score);
 });
+
+test('the steering choice is kept, and nonsense falls back to AUTO', () => {
+  const store = memoryStore(), s = loadSaved(store, true);
+  assert.equal(s.settings.steer, 'auto');
+  s.settings.steer = 'stick';
+  storeSaved(store, s);
+  assert.equal(loadSaved(store, true).settings.steer, 'stick');
+  const bad = memoryStore();
+  bad.set('santashollow.v1', JSON.stringify({ settings: { steer: 'telepathy' } }));
+  assert.equal(loadSaved(bad, true).settings.steer, 'auto');
+});

@@ -63,9 +63,22 @@ Three skill settings: ELF (five sleighs, slower bullets), SANTA, KRAMPUS (two sl
 | Keyboard | arrows or A / D | Space, Z, K or Up | X, J, B or Shift | P or Escape |
 | Gamepad | stick or d-pad | A or right trigger | B, X, Y or right bumper | Start |
 | Touch, upright | drag anywhere | automatic (can be switched off) | the bell button | the pause button |
-| Touch, sideways | left thumb stick | automatic | the bell button | the pause button |
+| Touch, sideways | hold a thumb anywhere and slide it | automatic | the bell button | the pause button |
 
 Enter or a tap picks menu items. F toggles full screen on a desktop.
+
+On phones and tablets:
+
+- **Any finger steers, from anywhere** that is not a button. The other hand can ring the bell at the same
+  time. Nothing is tied to the left or right side, so it works left-handed and with a tablet flat on a table.
+- **OPTIONS > STEER** switches between AUTO (drag upright, thumb stick sideways), DRAG and STICK.
+- **A drag follows the finger one for one on a phone.** On wider screens it carries the sleigh further than
+  the finger went, up to twice as far, so one sweep still crosses a tablet.
+- **Everything you tap is at least a fingertip (44 CSS px) high** where the screen has room: menu rows grow
+  on touch screens, and small buttons get a larger invisible target.
+- **On a tablet the pause button sits in the top corner**, away from the thumbs that hold the device.
+- The first wave says how to steer. Fire is automatic unless you switch AUTO FIRE off; then it fires while
+  a finger is down.
 
 ![Landscape touch layout](docs/img/landscape.png)
 
@@ -93,8 +106,8 @@ forces the touch layout on or off.
 
 ```sh
 npm run verify     # typecheck, unit tests, build, then the browser smoke test
-npm test           # unit tests: simulation, every boss, layout, settings, songbook, touch controls, whole-game flow
-npm run smoke      # loads dist/ in headless Chrome: phone, tablet and desktop shapes, real key and pointer input, offline cache
+npm test           # unit tests: simulation, every boss, layout, settings, songbook, touch controls and tap-target sizes, whole-game flow
+npm run smoke      # loads dist/ in headless Chrome: phone, tablet and desktop shapes, key, finger and gamepad input, audio output, offline cache
 ```
 
 ## Tools

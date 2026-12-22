@@ -60,6 +60,8 @@ export interface Layout {
   deck: 'none' | 'bottom' | 'sides';
   /** Insets (logical px) that notches, rounded corners and home indicators claim. */
   safe: Insets;
+  /** How many logical pixels a fingertip needs (about 44 CSS px on the glass). 0 without touch. */
+  finger: number;
 }
 export interface Insets { t: number; r: number; b: number; l: number }
 
@@ -68,7 +70,7 @@ export interface Insets { t: number; r: number; b: number; l: number }
  * leftover height becomes a bottom deck (portrait) and leftover width becomes two side gutters (landscape).
  * `safe` insets (logical px) keep the playfield clear of notches and home indicators.
  */
-export function fitLayout(sw: number, sh: number, touch: boolean, safe: Insets = { t: 0, r: 0, b: 0, l: 0 }): Layout {
+export function fitLayout(sw: number, sh: number, touch: boolean, safe: Insets = { t: 0, r: 0, b: 0, l: 0 }, finger = 28): Layout {
   const aw = sw - safe.l - safe.r, ah = sh - safe.t - safe.b;
   const minA = 9 / 16, maxA = touch ? 1.6 : 16 / 9;
   let pw = aw, ph = ah, px = safe.l, py = safe.t;
@@ -76,5 +78,5 @@ export function fitLayout(sw: number, sh: number, touch: boolean, safe: Insets =
   const a = aw / ah;
   if (a < minA) { ph = Math.round(aw / minA); deck = 'bottom'; }
   else if (a > maxA) { pw = Math.round(ah * maxA); px = safe.l + ((aw - pw) >> 1); deck = 'sides'; }
-  return { sw, sh, px, py, pw, ph, touch, deck, safe };
+  return { sw, sh, px, py, pw, ph, touch, deck, safe, finger: touch ? Math.max(8, Math.round(finger)) : 0 };
 }

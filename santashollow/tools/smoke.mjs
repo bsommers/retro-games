@@ -13,6 +13,14 @@ const DIST = path.join(ROOT, 'dist'), OUT = path.join(REPO, 'out', 'smoke');
 if (!fs.existsSync(path.join(DIST, 'index.html'))) { console.error('smoke: dist/index.html is missing; run `node tools/build.mjs` first'); process.exit(2); }
 fs.mkdirSync(OUT, { recursive: true });
 
+/** For the cases that play with fingers. There is no touchscreen here, so pointer events are synthesised;
+ *  where to press comes from the game's own list of tap targets, converted to CSS pixels. */
+const FINGERS = `const c = document.getElementById('screen'), nap = (ms) => new Promise((ok) => setTimeout(ok, ms)), snap = () => __game.snapshot();
+  const ev = (type, id, x, y) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 7, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+  const css = (t, fx) => { const r = c.getBoundingClientRect(), k = r.width / c.width; return [r.left + (t[0] + t[2] * (fx === undefined ? 0.5 : fx)) * k, r.top + (t[1] + t[3] / 2) * k]; };
+  const tap = async (t, fx) => { const [x, y] = css(t, fx); ev('pointerdown', 9, x, y); await nap(40); ev('pointerup', 9, x, y); await nap(200); };`;
+const fingers = (body) => `(async () => { ${FINGERS} ${body} })()`;
+
 /** Each case: a viewport, a query, how long to let it run, and what must be true of the snapshot afterwards. */
 const CASES = [
   { name: 'title-desktop', size: '1280x720', query: 'mute=1&nosw=1', wait: '__game.frames > 30',
@@ -37,8 +45,20 @@ const CASES = [
     note: (s) => `audio ${s.audio}, output peak ${s.peak}`,
     check: (s) => s.era === era && s.audio === 'running' && s.peak > 0.01 && s.peak <= 1 })),
   // a finger on the title starts the game, and the layout switches to touch
-  { name: 'tap-to-start', size: '412x915', touch: true, query: 'seed=7&mute=1&nosw=1', wait: '__game.frames > 40', click: '206,268',
+  { name: 'tap-to-start', size: '412x915', touch: true, query: 'seed=7&mute=1&nosw=1', wait: '__game.frames > 40', click: '206,241',
     check: (s) => s.scene !== 'title' && s.touch === true },
+  // the whole menu by thumb: tap the right half of the ERA row, then START; every row is at least a fingertip tall
+  { name: 'touch-menu', size: '412x915', touch: true, query: 'seed=7&mute=1&nosw=1', wait: '__game.frames > 40',
+    eval: fingers(`const t = snap().targets, k = c.getBoundingClientRect().width / c.width; const rowCss = Math.round(Math.min(...t.map((r) => r[3])) * k);
+      await tap(t[2]); await tap(snap().targets[0]); await nap(300); return JSON.stringify(Object.assign(snap(), { rowCss }));`),
+    note: (s) => `menu rows ${s.rowCss} CSS px tall`,
+    check: (s) => s.scene !== 'title' && s.era === 'victorian' && s.rowCss >= 44 },
+  // sideways on a phone the rows are shorter but still thumb sized
+  { name: 'touch-menu-sideways', size: '915x412', touch: true, query: 'seed=7&mute=1&nosw=1', wait: '__game.frames > 40',
+    eval: fingers(`const t = snap().targets, k = c.getBoundingClientRect().width / c.width; const rowCss = Math.round(Math.min(...t.map((r) => r[3])) * k);
+      await tap(t[4]); await tap(snap().targets[0]); await nap(300); return JSON.stringify(Object.assign(snap(), { rowCss }));`),
+    note: (s) => `menu rows ${s.rowCss} CSS px tall`,
+    check: (s) => s.scene !== 'title' && s.clime === 'beach' && s.rowCss >= 36 },
   // a finger dragged across the playfield moves the sleigh with it (events are synthesised: no touchscreen here)
   { name: 'touch-drag', size: '412x915', touch: true, query: 'autostart=1&seed=7&mute=1&nosw=1', wait: '__game.snapshot().phase === "trim" && __game.snapshot().worldT > 4',
     eval: `(async () => { const c = document.getElementById('screen'), ev = (t, x, y) => c.dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true })); const nap = (ms) => new Promise((ok) => setTimeout(ok, ms)); const x0 = __game.snapshot().player[0]; ev('pointerdown', 150, 450); for (let i = 1; i <= 12; i++) { ev('pointermove', 150 + i * 8, 450); await nap(34); } await nap(120); const s = __game.snapshot(); ev('pointerup', 246, 450); return JSON.stringify(Object.assign(s, { moved: s.player[0] - x0 })); })()`,
@@ -48,6 +68,30 @@ const CASES = [
   { name: 'touch-stick', size: '915x412', touch: true, query: 'autostart=1&seed=7&mute=1&nosw=1', wait: '__game.snapshot().scene === "play" && __game.snapshot().worldT > 1',
     eval: `(async () => { const c = document.getElementById('screen'), ev = (t, x, y) => c.dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true })); const nap = (ms) => new Promise((ok) => setTimeout(ok, ms)); const x0 = __game.snapshot().player[0]; ev('pointerdown', 250, 250); ev('pointermove', 300, 250); await nap(700); const s = __game.snapshot(); ev('pointerup', 300, 250); await nap(200); const rest = __game.snapshot().player[0]; await nap(300); return JSON.stringify(Object.assign(s, { moved: s.player[0] - x0, drift: __game.snapshot().player[0] - rest })); })()`,
     check: (s) => s.scene === 'play' && s.moved > 40 && Math.abs(s.drift) < 12 },
+  // a tablet is a long way across: past phone width a drag carries the sleigh further than the finger went
+  { name: 'tablet-drag', size: '768x1024', touch: true, query: 'autostart=1&seed=7&mute=1&nosw=1', wait: '__game.snapshot().phase === "trim" && __game.snapshot().worldT > 4',
+    eval: fingers(`const x0 = snap().player[0]; ev('pointerdown', 7, 300, 600); for (let i = 1; i <= 15; i++) { ev('pointermove', 7, 300 + i * 10, 600); await nap(16); } await nap(250);
+      const moved = snap().player[0] - x0; ev('pointerup', 7, 450, 600); return JSON.stringify(Object.assign(snap(), { moved, perCss: Math.round(moved / 150 * 300) / 100 }));`),
+    // 150 CSS px of finger is 50 game px at one for one; at this width the gain is 768 / 420 = 1.83, so about 91
+    note: (s) => `150 CSS px of finger moved the sleigh ${s.moved} game px`,
+    check: (s) => s.scene === 'play' && s.steer === 'drag' && s.moved >= 84 && s.moved <= 108 },
+  // two thumbs on a tablet held sideways: one steers from wherever it lands (here the right half), the other rings the bell
+  { name: 'tablet-two-thumbs', size: '1024x768', touch: true, query: 'autostart=1&seed=7&mute=1&nosw=1', wait: '__game.snapshot().phase === "trim" && __game.snapshot().worldT > 3',
+    eval: fingers(`const s0 = snap(); ev('pointerdown', 7, 800, 500); ev('pointermove', 7, 760, 500); await nap(300); const s1 = snap();
+      const bell = s1.targets.reduce((a, b) => (b[1] > a[1] ? b : a)), pause = s1.targets.reduce((a, b) => (b[1] < a[1] ? b : a)); await tap(bell); const s2 = snap(); await nap(150); const s3 = snap(); ev('pointerup', 7, 760, 500);
+      return JSON.stringify(Object.assign(snap(), { moved: s0.player[0] - s1.player[0], kept: s2.player[0] - s3.player[0], rang: s0.jingles - s3.jingles, bellAt: [bell[0], bell[1]], pauseAt: [pause[0], pause[1]] }));`),
+    note: (s) => `steered ${s.moved} px, kept steering ${s.kept} px through the bell tap, bell rang ${s.rang}`,
+    check: (s) => s.scene === 'play' && s.steer === 'stick' && s.deck === 'none' && s.moved > 30 && s.kept > 5 && s.rang === 1 && s.pauseAt[1] < s.screen[1] * 0.4 && s.bellAt[1] > s.screen[1] * 0.6 },
+  // a gamepad (faked: the page polls navigator.getGamepads): stick steers, A fires, Start pauses
+  { name: 'gamepad', size: '1280x720', query: 'autostart=1&seed=7&mute=1&nosw=1', wait: '__game.snapshot().phase === "trim" && __game.snapshot().worldT > 3',
+    eval: fingers(`const btn = (on) => ({ pressed: on, touched: on, value: on ? 1 : 0 });
+      const pad = { connected: true, id: 'smoke pad', index: 0, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => btn(false)) };
+      navigator.getGamepads = () => [pad];
+      const s0 = snap(); pad.axes[0] = 1; pad.buttons[0] = btn(true); await nap(600); const s1 = snap();
+      pad.axes[0] = 0; pad.buttons[0] = btn(false); pad.buttons[9] = btn(true); await nap(200);
+      return JSON.stringify(Object.assign(snap(), { moved: s1.player[0] - s0.player[0], shots: s1.fired - s0.fired }));`),
+    note: (s) => `stick moved the sleigh ${s.moved} px, A fired ${s.shots} shots, Start paused`,
+    check: (s) => s.scene === 'pause' && s.moved > 40 && s.shots > 0 },
   // the service worker installs, and the game is in its cache under the build id (so it will start offline)
   { name: 'offline-cache', size: '412x915', touch: true, query: 'autostart=1&seed=3&bot=0.9&mute=1', wait: '__game.frames > 30',
     eval: `navigator.serviceWorker.ready.then(async (r) => { await new Promise((ok) => setTimeout(ok, 800)); const keys = await caches.keys(); const c = await caches.open(keys[0]); const hit = await caches.match(new URL('./', location.href).href); return JSON.stringify(Object.assign(__game.snapshot(), { sw: r.active && r.active.state, cache: keys.join(','), files: (await c.keys()).length, rootHit: !!hit, build: __game.build })); })`,

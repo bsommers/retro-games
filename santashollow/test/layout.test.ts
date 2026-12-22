@@ -31,3 +31,9 @@ test('touch layouts put the controls where the screen has room for them', () => 
   assert.equal(fitLayout(480, 270, false).deck, 'none', 'a desktop gets no deck');
   assert.equal(fitLayout(234, 506, false).deck, 'bottom', 'a tall window keeps the cabinet marquee under the playfield');
 });
+
+test('a touch layout says how big a fingertip is, and a keyboard layout says none is needed', () => {
+  assert.equal(fitLayout(274, 610, true).finger, 28, 'a phone-sized default for the tools');
+  assert.equal(fitLayout(256, 342, true, undefined, 14.6).finger, 15, 'a tablet has more pixels per finger, so fewer game pixels');
+  assert.equal(fitLayout(480, 270, false, undefined, 30).finger, 0, 'no touch, no finger');
+});

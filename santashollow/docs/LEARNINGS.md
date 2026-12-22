@@ -96,9 +96,32 @@ No run stalled in any of these (720 runs). What the table does not hide:
 - **Audio needs a gesture, and the request comes first.** The game asks for title music before any key is
   pressed. The synth remembers the request and starts it on unlock.
 
+## Touch controls: what an audit by measurement found
+
+The game drew its menus for a keyboard and then accepted taps on them. Measuring every tap target in CSS
+pixels, per device shape, found what looking at frames had not:
+
+- **Menu rows were 19 to 28 CSS px tall on phones.** The game works in logical pixels and had no idea how
+  big a finger was. The shell now passes the size of a fingertip (44 CSS px) in game pixels with the
+  layout, and rows and buttons are sized from it. On a tablet the same 44 px is only 15 game pixels, so
+  nothing there had to change.
+- **The tablet pause button sat where the left thumb holds the device.** With no gutters to put buttons
+  in, they overlay the playfield, and the bottom corners are the grip. Pause moved to the top corner.
+- **The thumb stick only listened on the left 55% of the screen and was invisible on tablets.** Now any
+  finger steers from anywhere, a ring is drawn under the thumb, and the first wave says how to steer.
+- **A one-for-one drag is right on a phone and tiring on a tablet.** Crossing a 10 inch screen took a
+  whole-arm sweep. Past phone width the drag gains up to 2x.
+- **Give the choice.** AUTO picks drag upright and stick sideways; OPTIONS > STEER overrides it.
+
+The check that keeps this fixed is a unit test over eight device shapes that fails if any tap target is
+smaller than a fingertip or hangs off the screen, plus browser cases that tap through the menus, drag on a
+tablet, steer and ring the bell with two fingers at once, and drive a faked gamepad.
+
 ## Not done
 
-- Not played by a person on a physical phone or with a physical gamepad. Keyboard and pointer input are
-  exercised in headless Chrome; touch dragging, the gamepad mapping and how the music sounds are not
-  verified by anything automated.
+- Not played by a person on a physical phone or tablet, or with a physical gamepad. Keys, fingers and a
+  gamepad are all exercised in headless Chrome, but the fingers are synthesised pointer events and the
+  gamepad is a fake object: how the controls feel in the hand, and how the music sounds, are unverified.
+- iOS Safari has never run this build. The touch handling avoids the known traps (no scrolling, zooming,
+  callouts or selection; audio starts inside the first gesture) but that is by construction, not by test.
 - No screen-reader mode beyond the canvas label, and no colour-blind palette.

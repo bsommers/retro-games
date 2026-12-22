@@ -10,7 +10,11 @@ export interface Settings {
   /** Mixer levels 0..3. */
   sfx: number; music: number;
   autofire: boolean; filter: boolean; shake: boolean;
+  /** How a finger steers. AUTO drags upright and uses a thumb stick sideways. */
+  steer: Steer;
 }
+export const STEERS = ['auto', 'drag', 'stick'] as const;
+export type Steer = (typeof STEERS)[number];
 export interface ScoreRow { name: string; score: number; era: EraId; clime: ClimeId; stage: number; loop: number }
 
 const KEY = 'santashollow.v1';
@@ -28,7 +32,7 @@ const HOUSE: ScoreRow[] = [
 ];
 
 export function defaultSettings(touch: boolean): Settings {
-  return { era: 'classic', clime: 'snow', diff: 1, sfx: 3, music: 2, autofire: touch, filter: true, shake: true };
+  return { era: 'classic', clime: 'snow', diff: 1, sfx: 3, music: 2, autofire: touch, filter: true, shake: true, steer: 'auto' };
 }
 
 export interface Saved { settings: Settings; scores: ScoreRow[] }
@@ -49,6 +53,7 @@ export function loadSaved(store: Store, touch: boolean): Saved {
       autofire: typeof s.autofire === 'boolean' ? s.autofire : d.autofire,
       filter: typeof s.filter === 'boolean' ? s.filter : d.filter,
       shake: typeof s.shake === 'boolean' ? s.shake : d.shake,
+      steer: STEERS.includes(s.steer as Steer) ? (s.steer as Steer) : d.steer,
     };
     if (Array.isArray(j.scores)) {
       const rows = j.scores.filter((r): r is ScoreRow => !!r && typeof r.name === 'string' && typeof r.score === 'number' && Number.isFinite(r.score)
