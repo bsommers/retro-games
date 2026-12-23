@@ -90,11 +90,30 @@ The gear button opens the settings: sound, text speed and travel speed.
 
 There are no runtime dependencies.
 
+## Checks
+
+`tools/ci.sh` is the whole gate: install, typecheck, unit tests, build, and the browser smoke test. The hosted
+workflow (`.github/workflows/emmaustrail.yml` at the top of the repo) runs this same file, so run it on your
+machine first and push once it is green.
+
+```sh
+tools/ci.sh                    # the full gate
+tools/ci.sh --quick            # typecheck and unit tests only
+tools/ci.sh --node 22,24,26    # once per Node version (the one on PATH, or one under ~/.nvm)
+tools/ci.sh --clean            # in a fresh copy of the files git would commit
+SMOKE_GPU=swiftshader tools/ci.sh --clean --node 24    # the closest copy of the hosted run
+```
+
+It prints one line per stage and keeps each stage's full output under `../out/emmaustrail-ci/`. Set
+`CI_VERBOSE=1` to print everything. It exits 0 when every stage passed, 1 when one failed, and 2 when it could not
+start, so "nothing was checked" never looks like a pass. The smoke stage needs Chrome or Chromium.
+
 ## Tools
 
 | Tool | What it is for |
 | --- | --- |
 | `tools/build.mjs` | Bundles the game into `dist/` and stamps the service worker. `--dev` keeps it readable. |
+| `tools/ci.sh` | The CI gate, the same on your machine and in the hosted workflow (see Checks). |
 | `tools/check.sh` | Typechecks and shows only the errors under the paths you name. |
 | `tools/on-host.sh` | Runs a command for this game on a build host. |
 | `tools/preview.mjs` | Screenshots one browser module in headless Chrome. |

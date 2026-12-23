@@ -5,6 +5,7 @@
 //   node tools/smoke.mjs --only town,boss     only these screenshots (the full run always happens)
 //   node tools/smoke.mjs --minigames          also screenshot the CAPTCHA and the token rain, played by hand
 //   node tools/smoke.mjs --era ancient        another era's colours and words
+//   SMOKE_GPU=swiftshader|gl|none             the browser's GPU mode (default: the screenshot tool's own)
 // Screenshots go to <repo>/out/emmaus/smoke-<size>-<screen>.png. Exits 1 on a console error, an uncaught
 // exception, a View with no way forward, more than 3000 actions or a page that scrolls.
 import fs from 'node:fs';
@@ -168,6 +169,7 @@ function shoot({ size, touch }, name, stopAt, manual) {
     '--url', `/index.html?${manual ? '' : 'auto=1&'}nosw=1&seed=${SEED}`, '--out', png, '--size', size,
     '--eval', script, '--timeout', '90000', '--strict'];
   if (touch) args.push('--touch');
+  if (process.env.SMOKE_GPU) args.push('--gpu', process.env.SMOKE_GPU); // e.g. swiftshader on a machine with no GPU
   const run = spawnSync(process.execPath, args, { encoding: 'utf8', cwd: repo, maxBuffer: 32 * 1024 * 1024 });
   let result;
   try { result = JSON.parse(run.stdout.slice(run.stdout.indexOf('{'))); } catch { fail(`${size} ${name}: ${run.stderr || run.stdout}`); }
