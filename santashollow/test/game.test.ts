@@ -278,3 +278,19 @@ test('the floating thumb stick is drawing only: it never changes the game', () =
   };
   assert.equal(run(true), run(false));
 });
+
+test('someone new to the game usually gets through the first stage on the default setting', () => {
+  // the first-timer model: late reactions, lapses, a clumsy thumb (src/game/bot.ts, skill below 0.3).
+  // Before the opening stage was eased it got through 1 run in 12 upright and none sideways.
+  for (const [sw, sh, need] of [[240, 426, 9], [426, 240, 7]] as const) {
+    let through = 0;
+    for (let i = 0; i < 12; i++) {
+      const seed = 1 + i * 7919, game = new Game({ layout: fitLayout(sw, sh, false), seed });
+      game.start({ era: 'classic', clime: 'snow', diff: 1, seed, bot: 0.15 });
+      const inp = noInput();
+      while (game.t < 400 && game.outcome === 'playing' && game.stageIndex === 0) game.update(inp);
+      if (game.stageIndex > 0) through++;
+    }
+    assert.ok(through >= need, `${sw}x${sh}: ${through} of 12 first-timers got through stage one, need ${need}`);
+  }
+});

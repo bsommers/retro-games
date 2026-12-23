@@ -61,6 +61,10 @@ export abstract class Boss {
     w.sfx('bosshit');
   }
 
+  /** Where a telegraphed attack is about to land: what a shadow or warning line shows the player. Only the
+   *  bot reads this, the way a person reads the drawing; the game never does. */
+  warned(_w: World): HitCircle[] { return []; }
+
   /** A shot bounced off a circle with k = 0 at (x, y). Override to answer back (reflect, taunt, flinch). */
   onDeflect(_w: World, _c: HitCircle, _x: number, _y: number): void {}
 

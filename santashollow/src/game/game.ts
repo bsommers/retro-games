@@ -292,7 +292,8 @@ export class Game {
 
   private continueRun(): void {
     const r = this.run;
-    r.lives = DIFFICULTY[this.saved.settings.diff]!.lives; r.score = 0; r.nextExtra = 20000; r.streak = 0; r.jingles = Math.max(r.jingles, 2);
+    const d = DIFFICULTY[this.saved.settings.diff]!;
+    r.lives = d.lives; r.score = 0; r.nextExtra = 20000; r.streak = 0; r.jingles = Math.max(r.jingles, 2); r.shield = r.shield || d.ease >= 1;
     this.world!.revive();
     this.sfx('extra');
     this.go('play');

@@ -14,6 +14,7 @@
     "frames": "node tools/frames.ts",
     "sheet": "node tools/sheet.ts",
     "balance": "node tools/balance.ts",
+    "stage": "node tools/stage.ts",
     "bossfight": "node tools/bossfight.ts",
     "icons": "node tools/icons.ts",
     "smoke": "node tools/smoke.mjs",

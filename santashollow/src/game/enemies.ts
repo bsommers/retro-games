@@ -83,7 +83,8 @@ function drop(w: World, e: Enemy, spr: string, n = 1, arc = 0.5, k = 1): void {
 
 function standardDive(e: Enemy, w: World): void {
   const side = e.x < w.player.x ? 1 : -1, s = w.rng.chance(0.5) ? 1 : -1;
-  const tx = clamp(w.player.x + w.rng.range(-26, 26), 8, w.W - 8);
+  // aimed at the sleigh, give or take; the opening stages aim worse
+  const tx = clamp(w.player.x + w.rng.range(-26, 26) * (1 + 1.2 * w.calm), 8, w.W - 8);
   e.path = [e.x, e.y, e.x + s * 46, e.y - 34, tx - side * 70, w.H * 0.52, tx, w.H + 26];
   e.dur = ((w.H - e.y + 70) / (118 * w.sy * w.diff.speed * (1 + w.level * 0.035) * (e.def.quick ?? 1)));
 }
@@ -140,7 +141,7 @@ export const KINDS: Record<string, KindDef> = {
       e.frame = e.b > 0 ? 1 : 0;
       if (e.a <= 0) {
         const near = Math.abs(w.player.x - e.x) < 30;
-        if (near || w.rng.chance(0.25)) { w.fire('eb_nut', e.x, e.y + 7, 0, w.bs(1.5)); e.b = 0.3; w.sfx('nut'); }
+        if (near || w.rng.chance(0.25)) { w.fire('eb_nut', e.x, e.y + 7, 0, w.bs(1.5 - 0.4 * w.calm)); e.b = 0.3; w.sfx('nut'); }
         e.a = w.rng.range(1.1, 2.6);
       }
     },

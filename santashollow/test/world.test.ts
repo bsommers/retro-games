@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { World, newRun } from '../src/game/world.ts';
-import { DIFFICULTY, ERAS, CLIMES, stagesFor } from '../src/game/config.ts';
+import { CALM, CLIME, DIFFICULTY, ERAS, CLIMES, stagesFor } from '../src/game/config.ts';
 import { makePalette } from '../src/game/palette.ts';
 import { bakeSprites } from '../src/game/sprites.ts';
 import { NULL_AUDIO, noInput } from '../src/game/types.ts';
@@ -50,4 +50,31 @@ test('all six stages start in portrait and landscape, and a resize keeps things 
     drive(w, 120);
     assert.ok(w.player.x >= 10 && w.player.x <= w.W - 10, `stage ${i} player inside after resize`);
   }
+});
+
+test('the opening stage holds back, the hold fades, and a second loop gets none', () => {
+  const pal = makePalette('classic'), bank = bakeSprites(pal);
+  const at = (stageIndex: number, loop: number, d: number): World => new World({ W: 240, H: 426, era: 'classic', clime: 'snow',
+    stage: stagesFor('classic', 'snow')[stageIndex]!, stageIndex, loop, diff: DIFFICULTY[d]!, run: newRun(DIFFICULTY[d]!), seed: 7, audio: NULL_AUDIO, bank, pal });
+  const first = at(0, 0, 1), last = at(5, 0, 1), again = at(0, 1, 1), hard = at(0, 0, 2);
+  assert.equal(first.calm, 1);
+  assert.ok(first.diff.speed < 0.85 && first.diff.fire < 0.6, 'stage one is slower and shoots less than the setting says');
+  assert.ok(first.clime.wind < CLIME.snow.wind / 2 && first.clime.accel > CLIME.snow.accel * 2, 'and its weather is milder');
+  assert.ok(first.bs() < last.bs() * 0.7, 'bullets are slower at the start than at the end');
+  for (let i = 1; i < CALM.length; i++) assert.ok(CALM[i]! <= CALM[i - 1]!, 'the hold only ever fades');
+  assert.equal(last.calm, 0);
+  assert.equal(last.diff, DIFFICULTY[1], 'the last stage plays the setting as written');
+  assert.equal(again.calm, 0, 'a second loop is not held back');
+  assert.ok(hard.calm > 0 && hard.calm < 0.5, 'KRAMPUS keeps only a little of it');
+});
+
+test('a run starts inside a bubble that takes the first hit, except on KRAMPUS', () => {
+  assert.equal(newRun(DIFFICULTY[0]!).shield, true);
+  assert.equal(newRun(DIFFICULTY[1]!).shield, true);
+  assert.equal(newRun(DIFFICULTY[2]!).shield, false);
+  const w = make();
+  for (let i = 0; i < 200; i++) w.update(noInput());
+  w.hurtPlayer();
+  assert.equal(w.run.shield, false);
+  assert.equal(w.run.lives, DIFFICULTY[1]!.lives, 'the bubble went, the sleigh did not');
 });

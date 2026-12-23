@@ -10,9 +10,9 @@ const q = (kind: string, n: number, from: Squad['from'], carry = 0): Squad => ({
 export const WAVES: Record<ChapterId, Wave[]> = {
   north: [
     [q('ginger', 6, 'L', 2), q('ginger', 6, 'R', 2)],
-    [q('bat', 6, 'T', 2), q('ginger', 8, 'S', 2), q('humbug', 2, 'T')],
-    [q('nutcracker', 4, 'T', 1), q('bat', 8, 'S', 2), q('ginger', 6, 'L', 2), q('humbug', 2, 'R')],
-    [q('nutcracker', 5, 'T', 1), q('bat', 8, 'L', 2), q('ginger', 8, 'R', 2), q('humbug', 3, 'T')],
+    [q('bat', 6, 'T', 2), q('ginger', 8, 'S', 2), q('humbug', 1, 'T')],
+    [q('nutcracker', 2, 'T', 1), q('bat', 8, 'S', 2), q('ginger', 6, 'L', 2), q('humbug', 2, 'R')],
+    [q('nutcracker', 4, 'T', 1), q('bat', 8, 'L', 2), q('ginger', 8, 'R', 2), q('humbug', 3, 'T')],
   ],
   misfit: [
     [q('top', 6, 'L', 2), q('teeth', 6, 'R', 2)],

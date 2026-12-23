@@ -2,7 +2,7 @@
 // Pure and deterministic: a fixed 60 Hz step driven by Input, all randomness from one seeded Rng.
 import { Surface, type Color } from '../core/surface.ts';
 import { Rng, TAU, approach, clamp } from '../core/util.ts';
-import { CHAPTER, CLIME, ERA, REF_H, REF_W, STEP, type ChapterDef, type ClimeDef, type ClimeId, type Difficulty, type EraDef, type EraId, type StageDef } from './config.ts';
+import { CALM, CHAPTER, CLIME, ERA, REF_H, REF_W, STEP, type ChapterDef, type ClimeDef, type ClimeId, type Difficulty, type EraDef, type EraId, type StageDef } from './config.ts';
 import { makeBackdrop, type Backdrop } from './backdrop.ts';
 import { pc } from './palette.ts';
 import { spr, type Bank } from './sprites.ts';
@@ -19,7 +19,8 @@ export interface Run {
   fired: number; hits: number; caught: number; smashed: number; deaths: number; kills: number;
 }
 export function newRun(diff: Difficulty): Run {
-  return { score: 0, lives: diff.lives, jingles: 2, power: 0, helpers: 0, shield: false, nextExtra: 20000, streak: 0,
+  // outside KRAMPUS a run starts inside a bubble: the first mistake is free, and it shows what a shield is
+  return { score: 0, lives: diff.lives, jingles: 2, power: 0, helpers: 0, shield: diff.ease >= 1, nextExtra: 20000, streak: 0,
     fired: 0, hits: 0, caught: 0, smashed: 0, deaths: 0, kills: 0 };
 }
 
@@ -33,6 +34,8 @@ export interface Bullet { x: number; y: number; vx: number; vy: number; ax: numb
 export interface Pickup { x: number; y: number; vx: number; vy: number; type: PickupType; frame: number; t: number; rest: number; dead: boolean }
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; c: Color; size: number; grav: number }
 export interface Floater { x: number; y: number; text: string; c: Color; life: number }
+/** The sleigh's hurt radius in pixels: well inside the drawing, so a near miss is a miss. */
+export const HURT = 3;
 export type Phase = 'intro' | 'trim' | 'warn' | 'boss' | 'bossdead' | 'clear' | 'dead';
 
 export interface WorldOpts {
@@ -50,11 +53,15 @@ export class World {
   private readonly seed: number;
   /** Difficulty ramp: stage index plus four per completed loop. */
   readonly level: number;
+  /** How much this stage holds back, 0..1 (config CALM): slower, sparser attacks and milder weather. */
+  readonly calm: number;
   readonly bossScale: number;
 
   t = 0;
   phase: Phase = 'intro';
   phaseT = 0;
+  /** What last hit the sleigh (a bullet's sprite, an enemy kind, or 'boss'): for the QA tools, never read by the game. */
+  hurtBy = '';
   /** Vertical and horizontal speed scales for the current playfield. */
   sy = 1; sx = 1;
   backdrop!: Backdrop;
@@ -91,11 +98,16 @@ export class World {
 
   constructor(o: WorldOpts) {
     this.W = o.W; this.H = o.H;
-    this.era = ERA[o.era]; this.clime = CLIME[o.clime]; this.stage = o.stage; this.chapter = CHAPTER[o.stage.chapter];
-    this.stageIndex = o.stageIndex; this.loop = o.loop; this.diff = o.diff; this.run = o.run;
+    this.era = ERA[o.era]; this.stage = o.stage; this.chapter = CHAPTER[o.stage.chapter];
+    this.stageIndex = o.stageIndex; this.loop = o.loop; this.run = o.run;
+    // enemies and bosses read their pace from `diff` and the weather from `clime`, so calming those calms everything
+    const c = this.calm = o.loop > 0 ? 0 : (CALM[o.stageIndex] ?? 0) * o.diff.ease, cl = CLIME[o.clime];
+    this.diff = c > 0 ? { ...o.diff, speed: o.diff.speed * (1 - 0.2 * c), fire: o.diff.fire * (1 - 0.45 * c) } : o.diff;
+    this.clime = c > 0 ? { ...cl, wind: cl.wind * (1 - 0.6 * c), accel: cl.accel * (1 + 2 * c) } : cl;
     this.seed = o.seed; this.rng = new Rng(o.seed); this.audio = o.audio; this.bank = o.bank; this.pal = o.pal;
     this.level = o.stageIndex + o.loop * 4;
-    this.bossScale = (1 + o.loop * 0.3) * (o.stage.bossOnly ? 1 : 1 + o.stageIndex * 0.04);
+    this.bossScale = (1 + o.loop * 0.3) * (o.stage.bossOnly ? 1 : 1 + o.stageIndex * 0.04) * (1 - 0.3 * c);
+    this.diveT = 2.5 + 2.5 * c;
     this.weather = this.chapter.id === 'hollow' ? 'ember' : this.chapter.id === 'south' ? 'ash' : o.clime === 'snow' ? 'snow' : o.clime === 'mountain' ? 'light' : 'none';
     this.flakes = new Float32Array(0);
     this.tree.quota = this.chapter.quota;
@@ -104,7 +116,7 @@ export class World {
     this.player.y = this.groundAt(this.player.x) - 9;
     if (o.stage.bossOnly) { this.tree.count = this.tree.quota; for (const s of this.tree.slots) s.frame = this.rng.int(0, 5); }
     const lists = o.stage.bossOnly ? [CLIME_SPECIALS[o.clime]] : [CHAPTER_SPECIALS[o.stage.chapter], ERA_SPECIALS[o.era], CLIME_SPECIALS[o.clime]];
-    for (const list of lists) for (const s of list) this.specials.push({ s, next: s[1] });
+    for (const list of lists) for (const s of list) this.specials.push({ s, next: s[1] * (1 + c) });
     this.audio.music(this.chapter.song, o.era);
   }
 
@@ -379,10 +391,11 @@ export class World {
       if (this.waveGap <= 0) { this.launchWave(); this.waveGap = 1.3; }
       return;
     }
-    const late = this.waveT > 34;
+    // a wave that drags on gets pushier; the opening stage waits longer and sends one diver at a time
+    const gentle = this.calm > 0.8, late = this.waveT > 34 + 26 * this.calm;
     this.diveT -= STEP * (late ? 2 : 1);
     if (this.diveT <= 0 && holders.length && this.player.dead <= 0) {
-      const max = 2 + (this.level >> 1) + (late ? 2 : 0);
+      const max = gentle ? (late ? 2 : 1) : 2 + (this.level >> 1) + (late ? 2 : 0);
       if (diving < max) {
         const thief = this.tree.count > 0 && this.rng.chance(0.45) ? holders.find((h) => h.kind === 'humbug') : undefined;
         beginDive(thief ?? this.rng.pick(holders), this);
@@ -393,9 +406,10 @@ export class World {
 
   private runSpecials(): void {
     if (this.phase !== 'trim' && this.phase !== 'boss') return;
+    if (this.phase === 'boss' && this.calm > 0.8) return; // the first boss of a run fights alone
     for (const sp of this.specials) {
       if (this.t < sp.next) continue;
-      sp.next = this.t + (sp.s[2] * this.rng.range(0.8, 1.2)) / (1 + this.level * 0.05) * (this.phase === 'boss' ? 1.6 : 1);
+      sp.next = this.t + (sp.s[2] * this.rng.range(0.8, 1.2)) / (1 + this.level * 0.05) * (this.phase === 'boss' ? 1.6 : 1) * (1 + 1.2 * this.calm);
       if (this.enemies.length < 46) this.spawn(sp.s[0], 0, 0);
     }
   }
@@ -496,8 +510,8 @@ export class World {
       b.x += b.vx * STEP; b.y += b.vy * STEP;
       if (b.y > this.groundAt(b.x) + 2 || b.y < -30 || b.x < -12 || b.x > this.W + 12) { b.dead = true; continue; }
       if (live) {
-        const dx = b.x - p.x, dy = b.y - p.y, rr = b.r + 4.5;
-        if (dx * dx + dy * dy < rr * rr) { b.dead = true; this.hurtPlayer(); }
+        const dx = b.x - p.x, dy = b.y - p.y, rr = b.r + HURT;
+        if (dx * dx + dy * dy < rr * rr) { b.dead = true; this.hurtBy = b.spr; this.hurtPlayer(); }
       }
     }
   }
@@ -507,15 +521,15 @@ export class World {
     if (p.dead > 0 || this.phase === 'dead') return;
     for (const e of this.enemies) {
       if (e.dead || e.inv) continue;
-      const dx = e.x + e.ox - p.x, dy = e.y + e.oy - p.y, rr = e.def.r + 4;
+      const dx = e.x + e.ox - p.x, dy = e.y + e.oy - p.y, rr = e.def.r + HURT;
       if (dx * dx + dy * dy < rr * rr) {
-        if (p.inv <= 0) { this.hurtPlayer(); if (e.def.hp <= 2) this.kill(e); }
+        if (p.inv <= 0) { this.hurtBy = e.kind; this.hurtPlayer(); if (e.def.hp <= 2) this.kill(e); }
         break;
       }
     }
     if (this.boss && !this.boss.dead && !this.boss.entering) for (const c of this.boss.hurt()) {
-      const dx = c.x - p.x, dy = c.y - p.y, rr = c.r + 3.5;
-      if (dx * dx + dy * dy < rr * rr) { this.hurtPlayer(); break; }
+      const dx = c.x - p.x, dy = c.y - p.y, rr = c.r + HURT - 0.5;
+      if (dx * dx + dy * dy < rr * rr) { this.hurtBy = 'boss'; this.hurtPlayer(); break; }
     }
   }
 
@@ -606,6 +620,9 @@ export class World {
   }
 
   private setPhase(p: Phase): void { this.phase = p; this.phaseT = 0; }
+
+  /** Waves launched so far in this stage. */
+  get wave(): number { return this.waveNo; }
 
   /** Continue after the last sleigh: the caller refills `run.lives`; the fight resumes where it stopped. */
   revive(): void {

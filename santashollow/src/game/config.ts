@@ -106,7 +106,7 @@ export interface ChapterDef {
 }
 
 export const CHAPTER: Record<ChapterId, ChapterDef> = {
-  north: { id: 'north', name: 'THE NORTH POLE', quota: 8, boss: 'fruitcake', song: 'jingle', flipped: false,
+  north: { id: 'north', name: 'THE NORTH POLE', quota: 6, boss: 'fruitcake', song: 'jingle', flipped: false,
     card: 'THE WORKSHOP IS ON STRIKE AND THE TREE HAS BEEN STRIPPED BARE. SHOOT THE THIEVES. CATCH WHAT FALLS. TRIM IT BACK.' },
   misfit: { id: 'misfit', name: 'MISFIT ISLE', quota: 10, boss: 'assembled', song: 'sugarplum', flipped: false,
     card: 'WHERE REJECTED TOYS GO TO HOLD GRUDGES. NONE OF THEM WORK. ALL OF THEM BITE.' },
@@ -151,12 +151,20 @@ export function stagesFor(era: EraId, clime: ClimeId): StageDef[] {
   ];
 }
 
-export interface Difficulty { name: string; lives: number; speed: number; fire: number; hp: number }
+export interface Difficulty {
+  name: string; lives: number; speed: number; fire: number; hp: number;
+  /** How much of the opening stages' gentleness (CALM) this setting keeps, 0..1. */
+  ease: number;
+}
 export const DIFFICULTY: readonly Difficulty[] = [
-  { name: 'ELF', lives: 5, speed: 0.82, fire: 0.65, hp: 0.8 },
-  { name: 'SANTA', lives: 3, speed: 1, fire: 1, hp: 1 },
-  { name: 'KRAMPUS', lives: 2, speed: 1.18, fire: 1.4, hp: 1.25 },
+  { name: 'ELF', lives: 5, speed: 0.82, fire: 0.65, hp: 0.8, ease: 1 },
+  { name: 'SANTA', lives: 3, speed: 1, fire: 1, hp: 1, ease: 1 },
+  { name: 'KRAMPUS', lives: 2, speed: 1.18, fire: 1.4, hp: 1.25, ease: 0.4 },
 ];
+
+/** How much each stage of the first loop holds back, 1 = a lot, 0 = nothing. The first stage is where people
+ *  learn the game with a thumb on glass, so it is slow, sparse and forgiving; the ramp is gone by the fifth. */
+export const CALM: readonly number[] = [1, 0.7, 0.45, 0.25, 0, 0];
 
 /** Reference playfield: sizes and speeds are authored against this and scaled to the real one. */
 export const REF_W = 240;
