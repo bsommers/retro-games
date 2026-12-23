@@ -232,6 +232,31 @@ if (params.get('autostart') === '1') {
 };
 
 if (!__DEV__ && 'serviceWorker' in navigator && location.protocol !== 'file:' && params.get('nosw') !== '1') {
-  addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { /* offline play is a bonus */ }); });
+  // The worker answers from its saved copy, so a visit after a new release opens the old game; the new build
+  // then arrives as a new worker that takes this page over. When that happens, start again on the new build,
+  // but only from the title screen: a run in progress, or a name being entered, waits until it is over.
+  const sw = navigator.serviceWorker, KEY = 'santashollow.restartedFrom';
+  let ctl = sw.controller, pending = false;
+  const restart = (): void => {
+    if (!pending || game.scene !== 'title') return;
+    pending = false;
+    try {
+      if (sessionStorage.getItem(KEY) === __BUILD__) return; // already restarted from this build once: never loop
+      sessionStorage.setItem(KEY, __BUILD__);
+    } catch { return; } // no storage means no loop guard, so leave it for the next launch
+    location.reload();
+  };
+  sw.addEventListener('controllerchange', () => {
+    const was = ctl;
+    ctl = sw.controller;
+    if (was && ctl && was !== ctl) { pending = true; restart(); } // the very first install is not an update
+  });
+  setInterval(restart, 1500);
+  addEventListener('load', () => {
+    sw.register('sw.js').then((reg) => {
+      // an installed game can stay open for days: look for a new build each time it comes back into view
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => undefined); });
+    }).catch(() => { /* offline play is a bonus */ });
+  });
 }
 requestAnimationFrame(frame);

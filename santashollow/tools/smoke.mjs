@@ -1,11 +1,13 @@
 // Smoke test of the built game in a real browser: load dist/ in headless Chrome, let the bot play, and
 // prove the simulation actually ran. A page that loads but never steps its world is a failure here.
-//   node tools/smoke.mjs      (run `node tools/build.mjs` first; screenshots land in ../out/smoke/)
+//   node tools/smoke.mjs [case ...]   (run `node tools/build.mjs` first; screenshots land in ../out/smoke/)
 //   SMOKE_GPU=swiftshader|gl|none picks the browser's GPU mode (default: the screenshot tool's own)
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { MIME } from '../../tools/serve.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = path.resolve(ROOT, '..');
@@ -20,6 +22,34 @@ const FINGERS = `const c = document.getElementById('screen'), nap = (ms) => new 
   const css = (t, fx) => { const r = c.getBoundingClientRect(), k = r.width / c.width; return [r.left + (t[0] + t[2] * (fx === undefined ? 0.5 : fx)) * k, r.top + (t[1] + t[3] / 2) * k]; };
   const tap = async (t, fx) => { const [x, y] = css(t, fx); ev('pointerdown', 9, x, y); await nap(40); ev('pointerup', 9, x, y); await nap(200); };`;
 const fingers = (body) => `(async () => { ${FINGERS} ${body} })()`;
+
+/** A release happening under an open game: one address that serves dist/ until the page asks for /__swap, and
+ *  from then on a copy of it carrying a different build id. */
+async function twoBuilds() {
+  const next = path.join(OUT, '.next-build');
+  fs.rmSync(next, { recursive: true, force: true });
+  fs.cpSync(DIST, next, { recursive: true });
+  const id = /santashollow-([0-9a-f]+)/.exec(fs.readFileSync(path.join(DIST, 'sw.js'), 'utf8'))[1];
+  const id2 = id.replace(/./g, (c) => (parseInt(c, 16) ^ 15).toString(16));
+  for (const f of ['index.html', 'sw.js']) {
+    const text = fs.readFileSync(path.join(next, f), 'utf8');
+    if (!text.includes(id)) throw new Error(`smoke: ${f} does not carry the build id`);
+    fs.writeFileSync(path.join(next, f), text.replaceAll(id, id2));
+  }
+  let root = DIST;
+  const srv = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://localhost');
+    if (u.pathname === '/__swap') { root = next; res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); res.end('ok'); return; }
+    const file = path.join(root, path.normalize(u.pathname.endsWith('/') ? u.pathname + 'index.html' : u.pathname));
+    fs.readFile(file.startsWith(root + path.sep) ? file : path.join(root, 'missing'), (err, buf) => {
+      if (err) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+      res.end(buf);
+    });
+  });
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+  return { url: `http://127.0.0.1:${srv.address().port}/`, ids: [id, id2], close: () => new Promise((ok) => srv.close(ok)) };
+}
 
 /** Each case: a viewport, a query, how long to let it run, and what must be true of the snapshot afterwards. */
 const CASES = [
@@ -96,20 +126,46 @@ const CASES = [
   { name: 'offline-cache', size: '412x915', touch: true, query: 'autostart=1&seed=3&bot=0.9&mute=1', wait: '__game.frames > 30',
     eval: `navigator.serviceWorker.ready.then(async (r) => { await new Promise((ok) => setTimeout(ok, 800)); const keys = await caches.keys(); const c = await caches.open(keys[0]); const hit = await caches.match(new URL('./', location.href).href); return JSON.stringify(Object.assign(__game.snapshot(), { sw: r.active && r.active.state, cache: keys.join(','), files: (await c.keys()).length, rootHit: !!hit, build: __game.build })); })`,
     check: (s) => s.sw === 'activated' && s.rootHit && s.files >= 7 && s.cache === 'santashollow-' + s.build },
+  // a release lands while the game is installed: the next visit opens the saved build, the new worker takes over,
+  // and the page restarts itself on the new build without being asked. Each page load writes its build id down.
+  { name: 'update-pickup', size: '412x915', touch: true, twoBuilds: true, query: 'seed=7&mute=1',
+    wait: `(function () { const ls = localStorage, b = __game.build;
+      if (!window.__seen) { window.__seen = 1; ls.setItem('smoke.loads', (ls.getItem('smoke.loads') ? ls.getItem('smoke.loads') + ',' : '') + b); }
+      if (!ls.getItem('smoke.swapped')) {
+        if (navigator.serviceWorker.controller) { ls.setItem('smoke.swapped', b); fetch('/__swap').then(() => location.reload()); }
+        return false;
+      }
+      return b !== ls.getItem('smoke.swapped') && __game.frames > 20; })()`,
+    eval: `JSON.stringify(Object.assign(__game.snapshot(), { build: __game.build, loads: localStorage.getItem('smoke.loads') }))`,
+    note: (s) => `builds seen by each page load: ${s.loads}`,
+    check: (s, two) => s.scene === 'title' && s.build === two.ids[1] && s.loads === [two.ids[0], two.ids[0], two.ids[1]].join(',') },
   { name: 'south-pole', size: '540x960', query: 'autostart=1&seed=3&bot=0.9&stage=3&mute=1&nosw=1', wait: '__game.snapshot().worldT > 5',
     check: (s) => s.stage === 3 && s.worldT > 5 },
 ];
 
-let failed = 0;
+const run = (args) => new Promise((done) => {
+  const p = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stdout = '', stderr = '';
+  p.stdout.on('data', (d) => { stdout += d; });
+  p.stderr.on('data', (d) => { stderr += d; });
+  p.on('close', () => done({ stdout, stderr }));
+});
+
+const only = process.argv.slice(2);
+let failed = 0, ran = 0;
 for (const c of CASES) {
+  if (only.length && !only.includes(c.name)) continue;
+  ran++;
   const png = path.join(OUT, c.name + '.png');
-  const args = [path.join(REPO, 'tools', 'shot.mjs'), '--root', DIST, '--url', 'index.html?' + c.query, '--size', c.size, '--out', png,
+  const two = c.twoBuilds ? await twoBuilds() : null;
+  const args = [path.join(REPO, 'tools', 'shot.mjs'), '--root', DIST, '--url', (two ? two.url : '') + 'index.html?' + c.query, '--size', c.size, '--out', png,
     '--wait-for', `window.__game && (${c.wait})`, '--eval', c.eval ?? 'JSON.stringify(__game.snapshot())', '--timeout', '45000', '--strict'];
   if (c.keys) args.push('--keys', c.keys);
   if (c.click) args.push('--click', c.click);
   if (c.touch) args.push('--touch');
   if (process.env.SMOKE_GPU) args.push('--gpu', process.env.SMOKE_GPU); // e.g. swiftshader on a machine with no GPU
-  const r = spawnSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
+  const r = await run(args);
+  if (two) await two.close();
   let res = null, snap = null, why = '';
   try { res = JSON.parse(r.stdout); } catch { why = 'the screenshot tool printed no result: ' + (r.stderr || r.stdout).slice(-300); }
   if (res) {
@@ -117,11 +173,11 @@ for (const c of CASES) {
     else if (res.errors.length) why = 'page errors: ' + res.errors.join(' | ').slice(0, 400);
     else {
       try { snap = JSON.parse(res.eval); } catch { why = 'no snapshot came back'; }
-      if (snap && !c.check(snap)) why = 'check failed: ' + JSON.stringify(snap);
+      if (snap && !c.check(snap, two)) why = 'check failed: ' + JSON.stringify(snap);
     }
   }
   if (why) { failed++; console.log(`FAIL ${c.name} (${c.size}): ${why}`); }
   else console.log(`ok   ${c.name} (${c.size}${c.touch ? ' touch' : ''}): scene ${snap.scene}/${snap.phase ?? '-'}, screen ${snap.screen.join('x')}, deck ${snap.deck}, world ${snap.worldT}s, score ${snap.score}, kills ${snap.kills}${c.note ? ', ' + c.note(snap) : ''}`);
 }
-console.log(failed ? `smoke: ${failed} of ${CASES.length} failed` : `smoke: all ${CASES.length} passed (screenshots in out/smoke/)`);
+console.log(failed ? `smoke: ${failed} of ${ran} failed` : `smoke: all ${ran} passed (screenshots in out/smoke/)`);
 process.exit(failed ? 1 : 0);
