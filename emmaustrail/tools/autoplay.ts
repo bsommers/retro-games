@@ -1,6 +1,8 @@
 // A bot that plays whole pilgrimages through the public Engine interface, and prints how they came out.
 //   node tools/autoplay.ts --runs 200 --era classic --route beach --bot sensible
-// Flags: --runs N (per era and route), --era, --route, --order, --bot sensible|careless|expert, --seed N.
+// Flags: --runs N (per era and route), --era, --route, --order, --bot sensible|novice|careless|expert, --seed N.
+// The novice plays by the sensible bot's rules with a first-timer's hands: it misreads more telegraphs, fails more
+// puzzles and keeps a thinner reserve of credits. Tune a route against it as well as against the sensible bot.
 // Without --order the three orders take turns. Exits 1, with the seed and the last screens, when a run breaks.
 import { pathToFileURL } from 'node:url';
 import { CONTENT } from '../src/content/index.ts';
@@ -11,7 +13,7 @@ import { META_KEY, emptyMeta } from '../src/sim/state.ts';
 import { createEngine } from '../src/sim/engine.ts';
 import { deadlineFor } from '../src/sim/world.ts';
 
-export type BotName = 'sensible' | 'careless' | 'expert';
+export type BotName = 'sensible' | 'novice' | 'careless' | 'expert';
 
 export interface BotSkill {
   counter: number;
@@ -25,6 +27,7 @@ export interface BotSkill {
 
 export const BOTS: Record<BotName, BotSkill> = {
   sensible: { counter: 0.6, captcha: 0.75, forage: 0.6, buys: true, buyDays: 6, lodges: true },
+  novice: { counter: 0.45, captcha: 0.6, forage: 0.45, buys: true, buyDays: 4, lodges: true },
   careless: { counter: 0.3, captcha: 0.5, forage: 0.4, buys: false, buyDays: 0, lodges: false },
   expert: { counter: 0.9, captcha: 0.95, forage: 0.9, buys: true, buyDays: 11, lodges: true },
 };

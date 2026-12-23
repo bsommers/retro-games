@@ -115,7 +115,7 @@ test('a corrupt or old save is discarded without throwing', () => {
 });
 
 test('bots finish 40 runs on every era and route, with sound Views and state', () => {
-  const bots: BotName[] = ['sensible', 'sensible', 'expert', 'careless'];
+  const bots: BotName[] = ['sensible', 'novice', 'expert', 'careless'];
   for (const era of ERAS) {
     for (const route of ROUTES) {
       for (let i = 0; i < 40; i++) {
@@ -160,6 +160,40 @@ test('unknown, disabled and mistimed actions return the same View', () => {
   nothing(...wrong, { t: 'choose', id: 'continue' });
   start(e);
   nothing(...wrong, { t: 'choose', id: 'camp' });
+});
+
+test('a store with short shelves sells only what its waypoint allows', () => {
+  // The first town on the beach road, given one bundle of credits and no points; patches keep the usual two.
+  const content = {
+    ...CONTENT,
+    routes: CONTENT.routes.map((r) => (r.id !== 'beach' ? r : {
+      ...r, waypoints: r.waypoints.map((w, i) => (i === 1 ? { ...w, shop: true, stock: { credits: 1, points: 0 } } : w)),
+    })),
+  };
+  const e = createEngine(content, memoryStore(), 11);
+  start(e);
+  choose(e, 'leave');
+  for (let i = 0; i < 400 && e.view().screen !== 'town'; i++) {
+    const v = e.view();
+    if (v.travel) e.act({ t: 'tick' });
+    else if (v.input) e.act({ t: 'input', value: '' });
+    else if (v.minigame) e.act({ t: 'minigame', result: { score: 0, success: false } });
+    else choose(e, v.choices.find((c) => !c.disabled)!.id);
+  }
+  assert.equal(e.view().screen, 'town');
+  e.state().res.budget = 900;
+  e.state().res.credits = 100;
+  const badge = (v: View, res: string): string | undefined => v.cards?.find((c) => c.id === `buy.${res}`)?.badge;
+  let v = choose(e, 'store');
+  assert.equal(badge(v, 'points'), 'SOLD OUT');
+  assert.equal(badge(v, 'credits'), undefined);
+  v = choose(e, 'buy.credits');
+  assert.equal(e.state().res.credits, 150);
+  assert.equal(badge(v, 'credits'), 'SOLD OUT');
+  assert.equal(e.act({ t: 'choose', id: 'buy.credits' }), v);
+  assert.equal(e.act({ t: 'choose', id: 'buy.points' }), v);
+  assert.equal(badge(choose(e, 'buy.patches'), 'patches'), undefined);
+  assert.equal(badge(choose(e, 'buy.patches'), 'patches'), 'SOLD OUT');
 });
 
 test('an empty wallet breeds digital dysentery', () => {

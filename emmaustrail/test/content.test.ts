@@ -133,6 +133,21 @@ test('routes start at 0, step 30 to 70 miles and end at a destination with a bos
   }
 });
 
+test('short shelves belong to stores, name real goods and still sell something', () => {
+  for (const r of ROUTES) {
+    for (const w of r.waypoints) {
+      if (!w.stock) continue;
+      const at = `${r.id}/${w.id}`;
+      assert.ok(w.shop, `${at}: stock without a store`);
+      for (const [res, n] of Object.entries(w.stock)) {
+        assert.ok(SHOP.some((s) => s.res === res), `${at}: stock of ${res}, which no store sells`);
+        assert.ok(Number.isInteger(n) && n >= 0, `${at}: stock of ${res} is ${n}`);
+      }
+      assert.ok(SHOP.some((s) => (w.stock?.[s.res] ?? 1) > 0), `${at}: a store that sells nothing`);
+    }
+  }
+});
+
 test('every town has a cheap and a good eligible hotel in every era', () => {
   for (const era of ERAS) {
     for (const r of ROUTES) {

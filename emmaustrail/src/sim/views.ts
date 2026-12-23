@@ -246,7 +246,7 @@ const draw: { [P in Phase['p']]: (w: World, ph: Of<P>, sh: Shell) => Draft } = {
       ],
       cards: w.content.shop.map((item) => {
         const cost = price(w, item.price);
-        const left = ph.start ? Infinity : TUNE.shopStock[item.res] - (g.town.bought[item.res] ?? 0);
+        const left = ph.start ? Infinity : (wp.stock?.[item.res] ?? TUNE.shopStock[item.res]) - (g.town.bought[item.res] ?? 0);
         const full = item.res === 'credits' && g.res.credits >= TUNE.creditCap;
         const badge = left <= 0 ? 'SOLD OUT' : full ? 'WALLET FULL' : g.res.budget < cost ? 'TOO DEAR' : '';
         return {

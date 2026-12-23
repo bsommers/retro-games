@@ -118,7 +118,8 @@ start, so "nothing was checked" never looks like a pass. The smoke stage needs C
 | `tools/on-host.sh` | Runs a command for this game on a build host. |
 | `tools/preview.mjs` | Screenshots one browser module in headless Chrome. |
 | `tools/smoke.mjs` | Plays the built game to an ending in headless Chrome at three sizes (`npm run smoke`). |
-| `tools/autoplay.ts` | Bots play many runs and report how they end. |
+| `tools/autoplay.ts` | Bots play many runs and report how they end (`--bot sensible`, `novice`, `careless` or `expert`). |
+| `tools/legs.ts` | Says where on a route the damage is done: days, empty-wallet days and deaths for each leg. |
 | `tools/sheet.ts` | Draws a contact sheet of every sprite. |
 | `tools/icons.ts` | Draws the app icons. |
 

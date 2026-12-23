@@ -295,6 +295,11 @@ export interface Waypoint {
   hotels?: number;
   /** Has a store. */
   shop?: boolean;
+  /**
+   * A store that keeps short shelves: purchases of an item it will make per visit, in place of the usual number
+   * (`TUNE.shopStock`). 0 = not sold here. Items left out keep the usual number.
+   */
+  stock?: Partial<Record<Exclude<ResKey, 'budget'>, number>>;
   /** Price multiplier here (stores and hotels). 1 = normal; remote places cost more. */
   priceMult?: number;
   /** obstacle: the event that fires on arrival. Its `weight` and `when` are ignored. */

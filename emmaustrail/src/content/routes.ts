@@ -418,10 +418,12 @@ const mountain: RouteDef = {
     },
     {
       id: 'switchback', name: 'Switchback Under Edge', mile: 282, kind: 'town', terrain: 'mountain', landmark: 'town',
-      blurb: 'A town on a ledge where every street doubles back on itself. The [store] is closed for Founders Day, which the founders have not been able to close as a ticket.',
-      hotels: 2, shop: false, priceMult: 1.3,
+      blurb: 'A town on a ledge where every street doubles back on itself. The [store] is closed for Founders Day, which the founders have not been able to close as a ticket. A clerk still serves through the side window: one of each, and no browsing.',
+      // The only resupply between Cairnwick and High Tariff, 236 slow miles apart. Without it this stretch starved
+      // most parties; one of each keeps the climb hard without making it a wall (see tools/legs.ts).
+      hotels: 2, shop: true, stock: { credits: 1, patches: 1, spares: 1, points: 0 }, priceMult: 1.3,
       chatter: [
-        'No shopping today. Holiday. It was proposed on a Friday and nobody objected.',
+        'Shut for the holiday. It was proposed on a Friday and nobody objected. Try the side window: one of each.',
         'The paywall on the upper span wants a subscription. Monthly, at least.',
         'Mind the yak man. He will ask you to hold something.',
       ],

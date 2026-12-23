@@ -21,9 +21,12 @@ export const TUNE = {
     extended: { burn: 5, health: 2, risk: 0.75 },
   } satisfies Record<Effort, { burn: number; health: number; risk: number }>,
 
-  /** The cart is a poor wheelbarrow and a good sled: sand is slow, snow is not. */
+  /**
+   * The cart is a poor wheelbarrow and a good sled: sand is slow, snow is not. Mountain is walked only on the Long
+   * Climb; at 0.8 that road took about three days longer than the snow road on the same calendar.
+   */
   terrainSpeed: {
-    plains: 1, forest: 0.92, city: 1, desert: 0.95, beach: 0.85, sea: 0.95, mountain: 0.8, snow: 1.02, ice: 1, swamp: 0.8,
+    plains: 1, forest: 0.92, city: 1, desert: 0.95, beach: 0.85, sea: 0.95, mountain: 0.87, snow: 1.02, ice: 1, swamp: 0.8,
   } satisfies Record<Terrain, number>,
 
   weatherSpeed: {

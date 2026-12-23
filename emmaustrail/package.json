@@ -13,6 +13,7 @@
     "dev": "node tools/build.mjs --dev && node ../tools/serve.mjs 4782 dist",
     "sheet": "node tools/sheet.ts",
     "autoplay": "node tools/autoplay.ts",
+    "legs": "node tools/legs.ts",
     "smoke": "node tools/smoke.mjs",
     "verify": "npm run typecheck && npm test && npm run build && npm run smoke"
   },
