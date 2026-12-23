@@ -54,6 +54,11 @@ backdrop, music arrangement, screen filter, physics and two of its own bosses.
 
 Three skill settings: ELF (five sleighs, slower bullets), SANTA, KRAMPUS (two sleighs, faster everything).
 
+The first stage of a run goes easy on you whatever the setting: one diver at a time, slower and fewer
+shots, calmer weather, a first boss that fights alone and hangs in the air before it drops. That hold
+fades stage by stage and is gone by the fifth; a second loop gets none of it. Outside KRAMPUS a run also
+starts inside a bubble that takes the first hit.
+
 ![Five of the eleven bosses](docs/img/bosses.png)
 
 ## Controls
@@ -95,7 +100,10 @@ npm run dev        # dev build, then serves dist/ on http://127.0.0.1:4781/
 ```
 
 `dist/index.html` is self-contained: it can be opened straight from disk or dropped on any static host.
-Served over HTTPS it installs as an app and plays offline. The dev server listens on all interfaces, so a
+Served over HTTPS it installs as an app and plays offline. An installed copy opens from its saved files,
+so after a new release it starts on the old build, fetches the new one, and restarts itself on it within a
+few seconds if it is sitting on the title screen (a game in progress is left alone until it ends). The dev
+server listens on all interfaces, so a
 phone on the same network can open it by the computer's address.
 
 Useful URL parameters: `?autostart=1` skips the title, `era=` `clime=` `stage=0..5` `boss=<id>` `diff=0..2`
@@ -107,7 +115,7 @@ forces the touch layout on or off.
 ```sh
 npm run verify     # typecheck, unit tests, build, then the browser smoke test
 npm test           # unit tests: simulation, every boss, layout, settings, songbook, touch controls and tap-target sizes, whole-game flow
-npm run smoke      # loads dist/ in headless Chrome: phone, tablet and desktop shapes, key, finger and gamepad input, audio output, offline cache
+npm run smoke      # loads dist/ in headless Chrome: phone, tablet and desktop shapes, key, finger and gamepad input, audio output, offline cache, a release arriving under an installed game
 ```
 
 ## Tools
@@ -121,6 +129,7 @@ that grew out of that are kept in `tools/`:
 | `tools/sheet.ts` | sprite contact sheet per era |
 | `tools/bossfight.ts` | put the bot in the ring with one boss: win rate, fight length, deaths, bullet count |
 | `tools/balance.ts` | the bot plays whole runs for every era, clime and skill; reports how far it gets |
+| `tools/stage.ts` | the bot plays one stage from a fresh run: who gets through, sleighs lost, and what took them |
 | `tools/icons.ts` | app icons drawn from the game's own sprites |
 | `tools/build.mjs` | bundle to one HTML file |
 | `tools/smoke.mjs` | browser smoke test |
@@ -129,6 +138,8 @@ that grew out of that are kept in `tools/`:
 node tools/frames.ts --boss krampus --era ancient --size 426x240 --at 8,16,30 --sheet --out ../out/krampus
 node tools/bossfight.ts --boss yulecat --era all --seeds 8
 node tools/balance.ts --seeds 12 --size 426x240
+node tools/stage.ts --stage 0 --skill 0,0.15,0.3 --seeds 30    # below 0.3 the bot plays like a first-timer
+node tools/smoke.mjs update-pickup offline-cache                # smoke cases can be run by name
 ```
 
 ## How it is built

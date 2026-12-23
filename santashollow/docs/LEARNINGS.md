@@ -54,28 +54,65 @@ Run `node tools/balance.ts` before believing any tuning number. The first run of
 
 ## Measured balance (bot, whole runs, 12 seeds per cell, all 12 era and clime pairs)
 
-Share of whole six-stage runs the bot finished. Skill 0.9 stands in for a good player, 0.6 for an average
-one, 0.3 for a first evening. Measured 2026-12-22; regenerate with
-`node tools/balance.ts --seeds 12 [--size 426x240] [--diff 0|1|2]`.
+Share of whole six-stage runs the bot finished, at skill 0.3, 0.6 and 0.9. Those three were first labelled
+"a first evening", "average" and "good"; the first label was wrong (see the next section), so read them only
+as three points on a scale. Measured 2026-12-22 after the opening stages were eased; the figure in brackets
+is the same cell before. Regenerate with `node tools/balance.ts --seeds 12 [--size 426x240] [--diff 0|1|2]`.
 
 | Setting, screen | skill 0.3 | skill 0.6 | skill 0.9 |
 | --- | --- | --- | --- |
-| SANTA, portrait 240 x 426 | 39% | 61% | 81% |
-| SANTA, landscape 426 x 240 | 28% | 44% | 65% |
-| SANTA, desktop 480 x 270 | 24% | 38% | 80% |
-| ELF, portrait | 85% | 97% | 99% |
-| KRAMPUS, portrait | 10% | 15% | 33% |
+| SANTA, portrait 240 x 426 | 63% (39%) | 81% (61%) | 97% (81%) |
+| SANTA, landscape 426 x 240 | 67% (28%) | 81% (44%) | 99% (65%) |
+| SANTA, desktop 480 x 270 | 51% (24%) | 78% (38%) | 95% (80%) |
+| ELF, portrait | 95% (85%) | 99% (97%) | 100% (99%) |
+| KRAMPUS, portrait | 17% (10%) | 26% (15%) | 64% (33%) |
 
 No run stalled in any of these (720 runs). What the table does not hide:
 
-- **Short screens are harder.** On a 426 x 240 playfield the strong bot finishes 65% of runs against 81%
-  upright. It was 53% before the clime bosses scaled their reach and cadence to the field height. The
-  rest is mostly the last stage, and the Victorian mortar (slow shots, short field) is the weakest pairing
-  there: 15 of 36 runs.
-- **Snow is the hard clime for a beginner** (skill 0.3: 6 of 48 runs upright, against 26 on the beach and 24
-  on the mountain). The bot's low-skill setting is clumsy on ice in a way a person may not be.
-- **Beach is flat across skill** (54%, 67%, 67%): runs there end at Sandy Claws, whose pinch is telegraphed
-  by a ground marker the bot cannot see.
+- **Easing the start eased everything.** The change was aimed at stage one, and the whole run got easier
+  with it: a smaller hurt circle, a bubble at the start of a run and a slower ramp through stages two to
+  four all carry forward as sleighs still in hand at the end. KRAMPUS keeps 40% of the ramp and no bubble,
+  and still went from 33% to 64% for the strong bot. That jump was not broken down; the hurt circle is the
+  likely cause, since it is the one change that applies in full there.
+- **Short screens are no longer harder for the bot** (99% against 97% for the strong one). The first boss
+  now thins its patterns on a short field, as the clime bosses already did.
+- **Snow is still the hard clime at low skill** (skill 0.3: 18 of 48 runs upright, against 35 on the beach
+  and 37 on the mountain), even with half the wind and firmer footing on stage one.
+
+## The first stage was too hard, and the bot said it was fine
+
+The first person to play the published game on a phone said the first level was too hard. The balance table
+at the time had the weakest bot finishing stage one in 96% of runs. Both were true: the bot reacted within
+a few frames, saw every bullet and never lost its place, so "skill 0.3" was nothing like a first evening.
+
+What fixed the measurement, then the game:
+
+- **A first-timer model.** Below skill 0.3 the bot now reacts up to a third of a second late, sometimes
+  keeps doing what it was doing, lands its thumb a few pixels off, brakes late on ice and forgets the bell
+  (`src/game/bot.ts`). `tools/stage.ts` plays one stage from a fresh run and reports who got through, how
+  many sleighs went, and what took them. On the published build that player got through stage one in 9% of
+  runs upright and 1% sideways (skill 0.15, SANTA, 360 runs each), and never at skill 0. Most were rammed
+  by a diving gingerbread man aimed straight at where they stood.
+- **`calm`, one number per stage** (`CALM` in `src/game/config.ts`: 1, 0.7, 0.45, 0.25, 0, 0). The world
+  hands enemies and bosses a slowed copy of the difficulty and a milder copy of the clime, so every enemy
+  and boss is eased without touching its code. On top of that the first stage sends one diver at a time,
+  aims dives wider, starts specials later and keeps them out of the boss fight.
+- **The first boss was unfair in one specific way.** The Fruitcake tracked the sleigh right up to the
+  moment it dropped. It now stops and shakes in place first (longer on stage one), so the shadow on the
+  ground means something. Its fan has an even count on stage one, which leaves a gap straight down.
+- **A hurt circle well inside the drawing** (radius 3, was 4.5) and a bubble at the start of a run.
+- **The bot reads telegraphs now.** `Boss.warned()` reports where a telegraphed attack will land and the bot
+  treats it as a place not to stand. Without that, the slam was the top cause of lost sleighs for every bot
+  and hid everything else.
+
+Stage one after the change, skill 0.15 on SANTA: 96% get through upright (0.6 sleighs lost on average) and
+76% sideways (1.4). At skill 0: 69% and 27%. On ELF both get through every time. A unit test holds the
+default setting to at least 9 of 12 upright and 7 of 12 sideways.
+
+Still true: stage two is the next wall for that player (42% get through from a fresh run at skill 0.15),
+and sideways is harder than upright for them, almost all of it in the boss fight. The model is a guess at a
+person, checked against one sentence of feedback. Treat its numbers as better than the old bot's, not as
+measurements of people.
 
 ## Things to watch for
 
@@ -84,8 +121,10 @@ No run stalled in any of these (720 runs). What the table does not hide:
 - **Agents compensate locally.** Several boss authors found that shots could not reach their boss on the
   beach and each lowered their own boss; two added "wide screens get more bullets" multipliers to hit a
   target number. Each change was reasonable alone. The global cause was only visible from whole runs.
-- **The bot cannot see telegraphs.** Ground markers and wind-up poses are drawn, not simulated, so the bot
-  walks into marked attacks. Its loss rate to those overstates how hard they are for a person.
+- **The bot only sees the telegraphs it is told about.** Ground markers and wind-up poses are drawn, not
+  simulated. A boss can report one through `Boss.warned()`; so far only the Fruitcake's slam does. Every
+  other marked attack (Sandy Claws' pinch, for one) the bot still walks into, so its loss rate to those
+  overstates how hard they are for a person.
 - **Browser smoke tests must prove the game is stepping.** A page that loads and shows a title is not a
   running game. `tools/smoke.mjs` waits on the world clock, sends real key and pointer events, and checks
   that the sleigh moved and shots were fired.
@@ -116,6 +155,22 @@ pixels, per device shape, found what looking at frames had not:
 The check that keeps this fixed is a unit test over eight device shapes that fails if any tap target is
 smaller than a fingertip or hangs off the screen, plus browser cases that tap through the menus, drag on a
 tablet, steer and ring the bell with two fingers at once, and drive a faked gamepad.
+
+## Updates reach an installed game on the first launch after a release
+
+The worker serves the saved copy first, so the first launch after a release used to show the old game and
+only the second showed the new one. Now the page restarts itself: a new build is a new worker (its cache
+name carries the build id), it takes over the open page, and on `controllerchange` the page reloads once
+if it is on the title screen (`src/main.ts`). A run in progress or a name being entered waits for the
+title. A sessionStorage note of the build it restarted from stops any loop. The worker fills its cache
+with `cache: 'reload'` so a new build cannot be filled from the browser's HTTP cache.
+
+The smoke case `update-pickup` serves the real build, swaps in a copy with another build id when the page
+asks, reloads once and requires the builds seen by the three page loads to be old, old, new. With the
+restart removed the case times out, so it does test the thing.
+
+A copy installed before this change does not have the restart code yet: it needs the old two launches one
+last time.
 
 ## Not done
 
