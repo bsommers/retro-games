@@ -182,8 +182,14 @@ const beach: RouteDef = {
   tagline: 'Sun, surf and terms of service',
   blurb: 'A coast road leads to the [datacenter] where the great cable comes ashore. Offshore, deprecated oddballs wait for someone to ask after them.',
   difficulty: 1,
-  deadlineDay: 42,
+  // The first road most players walk. It was 42, a tighter calendar per mile than the snow road keeps.
+  deadlineDay: 46,
   weather: { clear: 40, heat: 20, rain: 20, storm: 10, fog: 10 },
+  // A new player under-buys credits and learns what that costs here; the lesson should hurt, not end the run.
+  mercy: {
+    harm: 0.5,
+    note: 'The great cable runs beside this road and it leaks a little. Stand near it and the worst is kept off. Nobody has billed the sea yet.',
+  },
   waypoints: [
     {
       id: 'saltmere', name: 'Saltmere Quay', mile: 0, kind: 'start', terrain: 'beach', landmark: 'dock',
@@ -286,10 +292,11 @@ const beach: RouteDef = {
     },
     {
       id: 'lanternport', name: 'Lanternport', mile: 364, kind: 'town', terrain: 'sea', landmark: 'lighthouse',
-      blurb: 'A lighthouse town whose lamp is down for unplanned maintenance. The [store] is shut because of the same outage, and the shopkeeper is very sorry for any inconvenience.',
-      hotels: 2, shop: false, priceMult: 1.4,
+      blurb: 'A lighthouse town whose lamp is down for unplanned maintenance. The [store] is shut because of the same outage, and the shopkeeper is very sorry for any inconvenience. She sells from the doorstep by candle all the same: one of each, and no receipts.',
+      // Breaks the 180 miles between the stores at Shellby Sands and Brackwater Terrace (see tools/legs.ts).
+      hotels: 2, shop: true, stock: { credits: 1, patches: 1, spares: 1, points: 0 }, priceMult: 1.4,
       chatter: [
-        'No lamp, no till. We are told an engineer is looking into it.',
+        'No lamp, no till. An engineer is looking into it. One of each off the doorstep meanwhile.',
         'The shark takes cable, mostly. Mostly.',
       ],
     },

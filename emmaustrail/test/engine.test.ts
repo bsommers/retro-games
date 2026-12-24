@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CONTENT } from '../src/content/index.ts';
-import type { Action, EndingKind, EraId, OrderId, RouteId, View } from '../src/core/types.ts';
+import type { Action, Content, EndingKind, EraId, OrderId, RouteId, View } from '../src/core/types.ts';
 import { createEngine } from '../src/sim/engine.ts';
 import type { SimEngine } from '../src/sim/engine.ts';
 import { META_KEY, SAVE_KEY } from '../src/sim/state.ts';
@@ -162,6 +162,38 @@ test('unknown, disabled and mistimed actions return the same View', () => {
   nothing(...wrong, { t: 'choose', id: 'camp' });
 });
 
+test('a merciful road takes less from a party with an empty wallet, and says why', () => {
+  const { mercy, ...bare } = CONTENT.routes.find((r) => r.id === 'beach')!;
+  assert.ok(mercy, 'the beach road is the merciful one');
+  const harsh: Content = { ...CONTENT, routes: CONTENT.routes.map((r) => (r.id === 'beach' ? bare : r)) };
+  // Five days on the beach road with nothing in the wallet: the coherence lost, and whether the note was shown.
+  const walk = (content: Content): { lost: number; told: boolean } => {
+    let lost = 0;
+    let told = false;
+    for (let seed = 1; seed <= 60; seed++) {
+      const e = createEngine(content, memoryStore(), seed);
+      start(e);
+      choose(e, 'leave');
+      for (let i = 0; i < 400 && e.state().day < 6; i++) {
+        e.state().res.credits = 0;
+        const v = e.view();
+        told ||= texts(v).includes(mercy.note);
+        if (v.travel) e.act({ t: 'tick' });
+        else if (v.input) e.act({ t: 'input', value: '' });
+        else if (v.minigame) e.act({ t: 'minigame', result: { score: 0, success: false } });
+        else choose(e, v.screen === 'town' ? 'leave' : v.choices.find((c) => !c.disabled)!.id);
+      }
+      lost += e.state().party.reduce((sum, p) => sum + 100 - p.coherence, 0);
+    }
+    return { lost, told };
+  };
+  const kind = walk(CONTENT);
+  const cruel = walk(harsh);
+  assert.ok(kind.told, 'the merciful road explains itself when the wallet empties');
+  assert.ok(!cruel.told);
+  assert.ok(cruel.lost > 1.3 * kind.lost, `without mercy ${cruel.lost}, with ${kind.lost}`);
+});
+
 test('a store with short shelves sells only what its waypoint allows', () => {
   // The first town on the beach road, given one bundle of credits and no points; patches keep the usual two.
   const content = {
@@ -201,7 +233,7 @@ test('an empty wallet breeds digital dysentery', () => {
     let ill = 0;
     for (let seed = 1; seed <= 200; seed++) {
       const e = createEngine(CONTENT, memoryStore(), seed);
-      start(e);
+      start(e, 'Ada', 'snow');
       choose(e, 'leave');
       const caught = new Set<number>();
       for (let i = 0; i < 400 && e.state().day < 6; i++) {

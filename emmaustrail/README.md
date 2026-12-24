@@ -11,7 +11,7 @@ to prove they are not robots. They are robots.
 - Pick an era, a route and the order that funds you. A poorer order scores higher.
 - Walk. Set the pace and the reasoning effort. Faster is rougher. Thinking less saves tokens and wears pilgrims thin.
 - Keep the wallet filled. It holds at most 250k. When it is empty, the pilgrims drink from unsecured public
-  endpoints.
+  endpoints. The beach road is the kindest place to learn this: an empty wallet costs half as much there.
 - In towns, shop, take a gig, and try to book a room. A failed booking means a night in the car park.
 - Events ask you to choose. Ailments drain coherence. Hotfix patches cure them. Spare parts mend the cart.
 - A pilgrim at zero coherence dies. You file a blameless postmortem. Later parties will find it beside the trail.

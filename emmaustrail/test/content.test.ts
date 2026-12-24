@@ -133,6 +133,15 @@ test('routes start at 0, step 30 to 70 miles and end at a destination with a bos
   }
 });
 
+test('a merciful road softens an empty wallet, says why, and is not the hard kind', () => {
+  for (const r of ROUTES) {
+    if (!r.mercy) continue;
+    assert.ok(r.mercy.harm >= 0 && r.mercy.harm < 1, `${r.id}: mercy.harm is ${r.mercy.harm}`);
+    assert.ok(r.mercy.note.length > 20, `${r.id}: mercy needs a note the player can read`);
+    assert.ok(r.difficulty <= 2, `${r.id}: hardship ${r.difficulty} and mercy do not go together`);
+  }
+});
+
 test('short shelves belong to stores, name real goods and still sell something', () => {
   for (const r of ROUTES) {
     for (const w of r.waypoints) {

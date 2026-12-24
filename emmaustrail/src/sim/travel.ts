@@ -26,10 +26,13 @@ function riskOf(w: World, def: AilmentDef, mode: Mode, stars: number): number {
   return k;
 }
 
+/** How hard an empty wallet bites on this road, from 0 to the usual 1. */
+const starveHarm = (w: World): number => routeOf(w).mercy?.harm ?? 1;
+
 function ailmentChance(w: World, mode: Mode, stars: number): number {
   const g = w.g;
   let k = TUNE.ailmentChance * eraOf(w).mods.risk * TUNE.effort[g.effort].risk;
-  if (g.starving > 0) k *= TUNE.starveRisk;
+  if (g.starving > 0) k *= 1 + (TUNE.starveRisk - 1) * starveHarm(w);
   if (g.fatigue > TUNE.exhaustedAt) k *= TUNE.exhaustedRisk;
   if (g.morale < TUNE.lowMorale) k *= TUNE.lowMoraleRisk;
   if (g.weather !== 'clear' && g.weather !== 'aurora') k *= TUNE.badWeatherRisk;
@@ -60,7 +63,7 @@ export function upkeep(w: World, mode: Mode, stars = 0): Day {
   const effort = TUNE.effort[g.effort];
   const chaplain = hasTrait(w.g, 'chaplain') ? 1 : 0;
   for (const p of living(g)) {
-    let change = effort.health - Math.ceil(short * TUNE.starveDamage);
+    let change = effort.health - Math.ceil(short * TUNE.starveDamage * starveHarm(w));
     if (mode === 'travel') change += TUNE.pace[g.pace].health;
     if (mode === 'rest') change += TUNE.campHeal;
     if (mode === 'hotel') change += TUNE.hotelHealBase + TUNE.hotelHealPerStar * stars;
@@ -160,6 +163,7 @@ export function travelDay(w: World): Phase[] {
       lines: [
         line(w, 'The last [token] is spent. {leader} turns the wallet upside down, in case it was a display issue.', 'bad'),
         line(w, 'Until it is refilled the pilgrims will drink from unsecured public endpoints. Digital dysentery is spread this way, and it is not a metaphor.'),
+        ...(routeOf(w).mercy ? [line(w, routeOf(w).mercy!.note, 'good')] : []),
         line(w, 'Camp and forage, or reach a [store].', 'dim'),
       ],
       scene: { kind: 'prop', prop: 'tokens', mood: 'grim' },

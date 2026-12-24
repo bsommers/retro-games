@@ -322,6 +322,12 @@ export interface RouteDef {
   deadlineDay: number;
   /** Relative chance of each kind of weather. */
   weather: Partial<Record<Weather, number>>;
+  /**
+   * A road that is kind to an empty wallet. `harm` scales what starving costs here, both the daily damage and the
+   * added risk of illness: 1 = the usual, 0 = none. `note` is shown with the empty-wallet warning, so the player
+   * knows why. Left out, the road shows no mercy.
+   */
+  mercy?: { harm: number; note: string };
   waypoints: Waypoint[];
 }
 
